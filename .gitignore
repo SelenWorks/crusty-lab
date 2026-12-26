@@ -1,0 +1,22 @@
+# Runtime user data & isolated PID temp directories
+user_data/
+temp/
+
+# Build & PyInstaller artifacts
+dist/
+build/
+*.spec
+
+# Python cache & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

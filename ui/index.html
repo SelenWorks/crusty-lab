@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="obsidian" data-scanline="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>CRUSTY LAB v2.0</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Reusable Industrial Hardware SVG Symbols -->
+  <svg width="0" height="0" style="position:absolute;pointer-events:none;" aria-hidden="true">
+    <defs>
+      <symbol id="ico-screw" viewBox="0 0 14 14">
+        <circle cx="7" cy="7" r="6" fill="var(--screw-well)" stroke="var(--screw-rim)" stroke-width="0.9"/>
+        <circle cx="7" cy="7" r="4.5" fill="var(--screw-head)" stroke="rgba(0,0,0,0.55)" stroke-width="0.6"/>
+        <polygon points="7,4.2 9.4,5.6 9.4,8.4 7,9.8 4.6,8.4 4.6,5.6" fill="var(--screw-socket)"/>
+      </symbol>
+      <symbol id="ico-gear" viewBox="0 0 20 20">
+        <path fill="currentColor" d="M11.3 2.1a1 1 0 0 0-2.6 0l-.3 1.3a6.3 6.3 0 0 0-1.5.9l-1.3-.4a1 1 0 0 0-1.3 1.3l.4 1.3a6.3 6.3 0 0 0-.9 1.5l-1.3.3a1 1 0 0 0 0 2.6l1.3.3c.2.5.5 1 .9 1.5l-.4 1.3a1 1 0 0 0 1.3 1.3l1.3-.4c.5.4 1 .7 1.5.9l.3 1.3a1 1 0 0 0 2.6 0l.3-1.3c.5-.2 1-.5 1.5-.9l1.3.4a1 1 0 0 0 1.3-1.3l-.4-1.3c.4-.5.7-1 .9-1.5l1.3-.3a1 1 0 0 0 0-2.6l-1.3-.3a6.3 6.3 0 0 0-.9-1.5l.4-1.3a1 1 0 0 0-1.3-1.3l-1.3.4a6.3 6.3 0 0 0-1.5-.9l-.3-1.3ZM10 12.6a2.6 2.6 0 1 1 0-5.2 2.6 2.6 0 0 1 0 5.2Z"/>
+      </symbol>
+      <symbol id="ico-globe" viewBox="0 0 18 18">
+        <circle cx="9" cy="9" r="6.8" fill="none" stroke="currentColor" stroke-width="1.3"/>
+        <ellipse cx="9" cy="9" rx="3.2" ry="6.8" fill="none" stroke="currentColor" stroke-width="1.2"/>
+        <line x1="2.4" y1="9" x2="15.6" y2="9" stroke="currentColor" stroke-width="1.2"/>
+      </symbol>
+      <symbol id="ico-dice" viewBox="0 0 18 18">
+        <rect x="2.3" y="2.3" width="13.4" height="13.4" rx="2.8" fill="none" stroke="currentColor" stroke-width="1.4"/>
+        <circle cx="6" cy="6" r="1.2" fill="currentColor"/>
+        <circle cx="12" cy="6" r="1.2" fill="currentColor"/>
+        <circle cx="9" cy="9" r="1.2" fill="currentColor"/>
+        <circle cx="6" cy="12" r="1.2" fill="currentColor"/>
+        <circle cx="12" cy="12" r="1.2" fill="currentColor"/>
+      </symbol>
+      <symbol id="ico-broom" viewBox="0 0 18 18">
+        <path d="M10.8 3.2 14.8 7.2 8.2 13.8H4.2V9.8L10.8 3.2Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+        <line x1="3" y1="15.2" x2="15" y2="15.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="ico-vol-on" viewBox="0 0 18 18">
+        <path d="M3 6.8h2.8L9.5 3.6v10.8L5.8 11.2H3V6.8Z" fill="currentColor"/>
+        <path d="M12 6.2a3.8 3.8 0 0 1 0 5.6M13.9 4.4a6.4 6.4 0 0 1 0 9.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="ico-vol-off" viewBox="0 0 18 18">
+        <path d="M3 6.8h2.8L9.5 3.6v10.8L5.8 11.2H3V6.8Z" fill="currentColor" opacity="0.55"/>
+        <path d="M12 6.8l4 4.4M16 6.8l-4 4.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="ico-copy" viewBox="0 0 18 18">
+        <rect x="6" y="6" width="9" height="9" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.4"/>
+        <path d="M4 12H3.5A1.5 1.5 0 0 1 2 10.5v-7A1.5 1.5 0 0 1 3.5 2h7A1.5 1.5 0 0 1 12 3.5V4" fill="none" stroke="currentColor" stroke-width="1.4"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <div class="app-frame" id="appFrame">
+    <div class="top-hazard-notch" aria-hidden="true"></div>
+
+    <!-- ==================== 1. UNIFIED TOP HEADER BAR ==================== -->
+    <header class="topbar" id="topbarDragArea">
+      <div class="topbar-left">
+        <button type="button" class="icon-btn gear-btn" id="btnOpenSettings" title="Settings">
+          <svg viewBox="0 0 20 20"><use href="#ico-gear"></use></svg>
+        </button>
+        <div class="brand-group">
+          <span class="brand-title" id="brandTitleText">CRUSTY LAB</span>
+          <span class="brand-ver" id="brandVerText">v2.0</span>
+        </div>
+      </div>
+
+      <div class="topbar-center">
+        <span class="status-led" id="topStatusLed" title="Engine Ready"></span>
+      </div>
+
+      <div class="topbar-right">
+        <div class="lang-pill-wrap">
+          <svg class="globe-ico" viewBox="0 0 18 18"><use href="#ico-globe"></use></svg>
+          <select id="topLangSelect" class="lang-select" aria-label="Language"></select>
+        </div>
+        <button type="button" class="win-ctrl-btn" id="btnMinimize" aria-label="Minimize">─</button>
+        <button type="button" class="win-ctrl-btn win-close" id="btnClose" aria-label="Close">✕</button>
+      </div>
+    </header>
+
+    <!-- ==================== 2. INNER HARDWARE CHASSIS ==================== -->
+    <main class="chassis-body">
+      <div class="corner-screws top-screws" aria-hidden="true">
+        <!-- Fixed Unified Global Mode Switch (Left-Anchored so coordinates NEVER drift!) -->
+        <div class="top-mode-anchor">
+          <svg class="screw"><use href="#ico-screw"></use></svg>
+          <div class="global-mode-switch" id="globalModeSwitch">
+            <button type="button" class="gmode-btn active" data-uimode="normal" id="btnGlobalNormal">NORMAL</button>
+            <button type="button" class="gmode-btn" data-uimode="pro" id="btnGlobalPro">PRO LAB</button>
+          </div>
+        </div>
+        <svg class="screw"><use href="#ico-screw"></use></svg>
+      </div>
+
+      <!-- Compact Header Deck (Shown identically across AUDIO/VIDEO in Normal; slimmed identically across AUDIO/VIDEO in Pro) -->
+      <section class="identity-deck" id="identityDeck">
+        <div class="officer-row" id="officerRow">
+          <div class="avatar-bezel" id="avatarBox" role="button" tabindex="0">
+            <span class="rivet tl"></span><span class="rivet tr"></span>
+            <span class="rivet bl"></span><span class="rivet br"></span>
+            <div class="avatar-screen">
+              <div class="avatar-placeholder" id="avatarPlaceholder">
+                <span class="plus-mark">+</span>
+                <span class="add-id-text" id="addIdLabel">+ ADD ID</span>
+              </div>
+              <img id="avatarImg" class="avatar-photo hidden" alt="Operator ID" draggable="false" />
+              <div class="scanline-overlay"></div>
+            </div>
+          </div>
+
+          <div class="speech-box" id="speechBox">
+            <span class="operator-tag hidden" id="operatorChip"></span>
+            <p class="speech-text" id="speechText">Whose eardrums are we frying today?</p>
+          </div>
+        </div>
+
+        <!-- Smart Dropzone with 0ms Instant Probing Feedback -->
+        <div class="dropzone-outer" id="dropzone">
+          <div class="dropzone-inner">
+            <!-- Empty Drop State -->
+            <div class="dz-empty-view" id="dzEmptyView">
+              <div class="dz-main-line">
+                <svg class="file-wave-ico" viewBox="0 0 22 24" fill="none">
+                  <rect x="2" y="2" width="18" height="20" rx="3" stroke="currentColor" stroke-width="1.5"/>
+                  <line x1="7" y1="12" x2="7" y2="14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                  <line x1="11" y1="8" x2="11" y2="16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                  <line x1="15" y1="10.5" x2="15" y2="13.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                </svg>
+                <span class="dz-prompt-text" id="dzPromptText">Drop video / audio, or click to browse</span>
+              </div>
+              <button type="button" class="demo-link-btn" id="btnLoadDemo">No clip handy? Click to load built-in 3s test clip</button>
+            </div>
+
+            <!-- 0ms Probing State -->
+            <div class="dz-probing-view hidden" id="dzProbingView">
+              <span class="probe-hourglass">⏳</span>
+              <span class="probe-filename" id="probeFilenameText">Analyzing clip.mp4...</span>
+              <div class="probe-shimmer-bar"></div>
+            </div>
+
+            <!-- Loaded Media Micro-Badge State -->
+            <div class="dz-loaded-view hidden" id="dzLoadedView">
+              <span class="media-ext-tag" id="mediaExtTag">MP4</span>
+              <span class="media-filename" id="mediaFilename">sample.mp4</span>
+              <span class="media-meta-sep">·</span>
+              <span class="media-meta-info" id="mediaMetaInfo">00:03 · 640×360</span>
+              <span class="media-warn-tag hidden" id="mediaTrackTag">NO AUDIO</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 3. MAIN DOMAIN TABS (AUDIO | VIDEO) ==================== -->
+      <nav class="domain-tabs" aria-label="Primary Mode">
+        <button type="button" class="domain-tab active" data-domain="audio" id="tabDomainAudio">
+          <span id="lblTabAudio">AUDIO</span>
+        </button>
+        <button type="button" class="domain-tab" data-domain="video" id="tabDomainVideo">
+          <span id="lblTabVideo">VIDEO</span>
+        </button>
+      </nav>
+
+      <!-- ==================== 4. WORKBENCH DECK ==================== -->
+      <section class="workbench-deck">
+        <!-- ================= AUDIO DOMAIN ================= -->
+        <div class="domain-pane" id="paneAudio">
+          <!-- Audio Sub-Header: Current Mode Tag + Independent Reverse Switch -->
+          <div class="submode-bar">
+            <span class="submode-title-chip" id="audioSubmodeChip">PRESETS</span>
+            <div class="reverse-ctrl-group">
+              <span class="rev-label" id="lblReverse">REVERSE</span>
+              <button type="button" class="hw-toggle" id="toggleReverse" role="switch" aria-checked="false">
+                <span class="hw-knob"></span>
+              </button>
+            </div>
+          </div>
+
+          <!-- A1. AUDIO NORMAL MODE: PRESETS (Flat, Unfolded) -->
+          <div class="normal-view" id="viewAudioPresets">
+            <div class="subcat-tabs" id="audioCatTabs">
+              <button type="button" class="subcat-btn active" data-cat="boom" id="catBtnBoom">BOOM</button>
+              <button type="button" class="subcat-btn" data-cat="voice" id="catBtnVoice">VOICE</button>
+              <button type="button" class="subcat-btn" data-cat="ruin" id="catBtnRuin">RUIN</button>
+              <button type="button" class="subcat-btn" data-cat="cursed" id="catBtnCursed">CURSED</button>
+              <button type="button" class="subcat-btn" data-cat="mylab" id="catBtnMylab">MY LAB</button>
+            </div>
+
+            <div class="preset-grid" id="audioPresetGrid"></div>
+
+            <div class="vault-panel hidden" id="audioVaultPanel">
+              <div class="vault-toolbar">
+                <button type="button" class="mini-hw-btn" id="btnPasteAudioCode">Paste Share Code</button>
+              </div>
+              <div class="vault-list" id="audioVaultList"></div>
+            </div>
+          </div>
+
+          <!-- A2. AUDIO PRO MODE: AUDIO LAB (Dual-Column 760px, Zero First-Screen Scroll) -->
+          <div class="expert-dual-view hidden" id="viewAudioLab">
+            <div class="expert-left-col">
+              <div class="scope-bezel">
+                <canvas id="scopeCanvas" width="300" height="190"></canvas>
+                <span class="peak-limit-label" id="lblPeakLimit">PEAK LIMIT</span>
+              </div>
+
+              <div class="preview-bar">
+                <button type="button" class="hw-action-btn preview-trigger" id="btnPreview3s">▶ PREVIEW 3s</button>
+                <div class="safe-vol-wrap" title="Local preview volume only (40% default safe loudness)">
+                  <svg class="vol-mini-ico" viewBox="0 0 18 18"><use href="#ico-vol-on"></use></svg>
+                  <input type="range" id="previewVolSlider" min="0" max="100" value="40" class="mini-range" />
+                  <span class="safe-vol-pct" id="previewVolText">40%</span>
+                </div>
+              </div>
+
+              <div class="triple-btn-row">
+                <button type="button" class="hw-action-btn" id="btnAudioRandom">RANDOM</button>
+                <button type="button" class="hw-action-btn" id="btnAudioReset">RESET</button>
+                <button type="button" class="hw-action-btn" id="btnAudioSave">SAVE</button>
+              </div>
+            </div>
+
+            <div class="expert-right-col">
+              <div class="sliders-stack" id="audioPrimarySliders"></div>
+
+              <button type="button" class="adv-collapse-btn" id="btnToggleAudioAdv">
+                <span class="adv-arrow" id="audioAdvArrow">▸</span>
+                <span id="lblAdvancedAudio">ADVANCED PARAMS</span>
+              </button>
+
+              <div class="adv-drawer hidden" id="audioAdvDrawer">
+                <div class="sliders-stack" id="audioAdvSliders"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ================= VIDEO DOMAIN ================= -->
+        <div class="domain-pane hidden" id="paneVideo">
+          <div class="pure-audio-veil hidden" id="pureAudioVeil">
+            <span id="lblVideoBypass">PURE AUDIO LOADED · VIDEO RUIN BYPASSED</span>
+          </div>
+
+          <div class="submode-bar">
+            <span class="submode-title-chip" id="videoSubmodeChip">QUICK RUIN</span>
+            <button type="button" class="mini-hw-btn" id="btnQuickVideoRandom">🎲 RANDOM</button>
+          </div>
+
+          <!-- V1. VIDEO NORMAL MODE: QUICK RUIN (3 Sliders + 4 Quick Tiers + MY RUIN) -->
+          <div class="normal-view" id="viewVideoQuick">
+            <div class="sliders-stack quick-sliders" id="videoQuickSliders"></div>
+
+            <!-- 4 Quick Preset Buttons ( strictly drives the 3 continuous sliders above! ) -->
+            <div class="quick-tier-row" id="quickTierRow">
+              <button type="button" class="quick-tier-btn" data-tier="light" id="btnTierLight">Light Crust</button>
+              <button type="button" class="quick-tier-btn" data-tier="patina" id="btnTierPatina">Cyber Mold</button>
+              <button type="button" class="quick-tier-btn" data-tier="mosaic" id="btnTierMosaic">Pixel Face</button>
+              <button type="button" class="quick-tier-btn" data-tier="disaster" id="btnTierDisaster">Total Mush</button>
+            </div>
+
+            <div class="my-ruin-section">
+              <div class="my-ruin-header">
+                <span class="my-ruin-label" id="lblMyRuinTitle">MY RUIN PRESETS</span>
+                <button type="button" class="mini-hw-btn" id="btnPasteVideoCode">Paste Share Code</button>
+              </div>
+              <div class="vault-list compact-vault" id="videoVaultList"></div>
+            </div>
+          </div>
+
+          <!-- V2. VIDEO PRO MODE: SHREDDER (Dual-Column 760px: Instant Static + 3s Dynamic Loop) -->
+          <div class="expert-dual-view hidden" id="viewVideoShredder">
+            <div class="expert-left-col shredder-left-col">
+              <div class="crt-preview-bezel">
+                <div class="crt-preview-screen" id="crtPreviewScreen">
+                  <img id="videoPreviewImg" alt="Video Preview" draggable="false" />
+                  <video id="shredPreviewVideo" class="shred-vid hidden" muted loop playsinline></video>
+                  <video id="shredOrigVideo" class="shred-vid hidden" muted loop playsinline></video>
+                </div>
+              </div>
+
+              <div class="shred-preview-actions">
+                <button type="button" class="hw-action-btn" id="btnShredPreview3s">▶ PREVIEW 3s</button>
+                <button type="button" class="hw-action-btn" id="btnHoldOriginal">HOLD FOR ORIGINAL</button>
+              </div>
+
+              <div class="triple-btn-row">
+                <button type="button" class="hw-action-btn" id="btnVideoRandom">RANDOM</button>
+                <button type="button" class="hw-action-btn" id="btnVideoReset">RESET</button>
+                <button type="button" class="hw-action-btn" id="btnVideoSave">SAVE</button>
+              </div>
+            </div>
+
+            <div class="expert-right-col">
+              <div class="sliders-stack" id="videoPrimarySliders"></div>
+
+              <button type="button" class="adv-collapse-btn" id="btnToggleVideoAdv">
+                <span class="adv-arrow" id="videoAdvArrow">▸</span>
+                <span id="lblAdvancedVideo">ADVANCED PARAMS</span>
+              </button>
+
+              <div class="adv-drawer hidden" id="videoAdvDrawer">
+                <div class="sliders-stack" id="videoAdvSliders"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 5. ACTIVE BUFF CAPSULE BAR (Scrollable + Non-Clipped ×) ==================== -->
+      <section class="buff-strip-row">
+        <div class="buff-capsules" id="buffCapsules"></div>
+        <div class="buff-tools">
+          <button type="button" class="micro-tool-btn" id="btnBlindBox" title="Blind Box">
+            <svg viewBox="0 0 18 18"><use href="#ico-dice"></use></svg>
+          </button>
+          <button type="button" class="micro-tool-btn" id="btnClearBuffs" title="Clear All">
+            <svg viewBox="0 0 18 18"><use href="#ico-broom"></use></svg>
+          </button>
+        </div>
+      </section>
+
+      <!-- ==================== 6. BOTTOM LAUNCH DOCK ==================== -->
+      <footer class="launch-dock">
+        <button type="button" class="sfx-mute-btn" id="btnToggleSfx" title="Toggle UI Click SFX">
+          <svg viewBox="0 0 18 18"><use id="sfxIconUse" href="#ico-vol-on"></use></svg>
+        </button>
+
+        <div class="meter-box">
+          <div class="meter-segments" id="meterSegments">
+            <span></span><span></span><span></span><span></span><span></span>
+          </div>
+          <div class="meter-label" id="meterLabelText">LV.0 Innocent Clip</div>
+        </div>
+
+        <!-- Normal Mode Compact 3s Preview Button -->
+        <button type="button" class="hw-action-btn normal-preview-btn" id="btnNormalPreview3s">▶ 3s</button>
+
+        <div class="crimson-trigger-well">
+          <button type="button" class="crimson-btn" id="btnDetonate">
+            <span id="lblLaunchBtn">DETONATE</span>
+          </button>
+        </div>
+      </footer>
+
+      <div class="corner-screws bot-screws" aria-hidden="true">
+        <svg class="screw"><use href="#ico-screw"></use></svg>
+        <span class="telemetry-mini" id="telemetryMini">DESTROYED: 0 | MAX COMBO: x0</span>
+        <svg class="screw"><use href="#ico-screw"></use></svg>
+      </div>
+
+      <!-- ==================== OVERLAY 0: 3s COMBINED A+V PREVIEW POPOVER (Normal & Pro) ==================== -->
+      <div class="overlay-mask hidden" id="normalPreviewModal">
+        <div class="dialog-card preview-popover-card" id="previewPopoverCard">
+          <div class="drawer-head compact-head">
+            <span class="drawer-title" id="lblPreviewModalTitle">3s LIVE CRUST PREVIEW</span>
+            <button type="button" class="win-ctrl-btn" id="btnCloseNormalPreview">✕</button>
+          </div>
+          <div class="popover-video-stage" id="popoverVideoStage">
+            <div class="popover-loading" id="normalPreviewLoading">⏳ ...</div>
+            <video id="normalPreviewVideo" class="popover-vid hidden" loop playsinline></video>
+          </div>
+          <div class="popover-dismiss-hint" id="lblPreviewDismissHint">Press Esc or click outside to close</div>
+        </div>
+      </div>
+
+      <!-- ==================== OVERLAY A: LIVE RENDERING PROGRESS ==================== -->
+      <div class="overlay-mask hidden" id="renderOverlay">
+        <div class="dialog-card render-card">
+          <div class="render-pulse-dot"></div>
+          <h3 class="dialog-title" id="lblRenderingTitle">INJECTING DIGITAL CRUST...</h3>
+          <div class="progress-track">
+            <div class="progress-fill" id="renderProgressFill" style="width: 0%"></div>
+          </div>
+          <div class="progress-pct" id="renderProgressPct">0%</div>
+          <p class="nonsense-line" id="renderNonsenseText">Marinating keyframes in gutter oil...</p>
+          <button type="button" class="crimson-btn abort-mode" id="btnAbortRender">ABORT</button>
+        </div>
+      </div>
+
+      <!-- ==================== OVERLAY B: COMPLETION VIEW (Strictly 3 Main Buttons!) ==================== -->
+      <div class="overlay-mask hidden" id="doneOverlay">
+        <div class="dialog-card done-card">
+          <div class="done-badge-row">
+            <span class="done-status-tag" id="lblDoneBadge">CRUST COMPLETE</span>
+            <span class="done-telemetry" id="doneMetaText">1.2 MB · 0.8s · Combo x1</span>
+          </div>
+          <h3 class="dialog-title" id="lblDoneTitle">Freshly Fried &amp; Ready to Ship</h3>
+
+          <div class="output-file-capsule" id="outputFileCapsule" title="">
+            <span class="capsule-grip">⋮⋮</span>
+            <span class="capsule-fname" id="doneFilenameText">output_EARRAPE.mp4</span>
+            <button type="button" class="capsule-copy-btn" id="btnCopyOutputFile" title="Copy file to clipboard">
+              <svg viewBox="0 0 18 18"><use href="#ico-copy"></use></svg>
+            </button>
+          </div>
+          <div class="drag-out-hint" id="lblDragHint">Drag pill out to chat / desktop, or click copy icon</div>
+
+          <div class="done-three-btns">
+            <button type="button" class="hw-action-btn" id="btnOpenOutFolder">Open File Location</button>
+            <button type="button" class="hw-action-btn accent-outline" id="btnStackBuff">Stack More Buffs</button>
+            <button type="button" class="hw-action-btn" id="btnDoneBack">Back</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== OVERLAY C: ERROR & TECH LOG ==================== -->
+      <div class="overlay-mask hidden" id="errorOverlay">
+        <div class="dialog-card error-card">
+          <h3 class="dialog-title err-color" id="lblErrTitle">Reactor Hiccupped</h3>
+          <p class="err-deadpan" id="lblErrDeadpan">FFmpeg choked on that cursed recipe.</p>
+          <div class="err-actions-top">
+            <button type="button" class="mini-hw-btn" id="btnToggleTechLog">Show Technical Log</button>
+            <button type="button" class="mini-hw-btn" id="btnCopyTechLog">Copy Error Log</button>
+          </div>
+          <pre class="tech-log-box hidden" id="techLogBox"></pre>
+          <button type="button" class="hw-action-btn full-w" id="btnCloseError">Back to Lab</button>
+        </div>
+      </div>
+
+      <!-- ==================== OVERLAY D: >60s VIDEO REVERSE MEMORY GUARD ==================== -->
+      <div class="overlay-mask hidden" id="reverseWarnOverlay">
+        <div class="dialog-card">
+          <h3 class="dialog-title" id="lblRevWarnTitle">Long Video Reverse Warning (&gt;60s)</h3>
+          <p class="err-deadpan" id="lblRevWarnMsg"></p>
+          <div class="modal-btn-pair">
+            <button type="button" class="hw-action-btn accent-outline" id="btnRevAudioOnly">Audio Reverse Only</button>
+            <button type="button" class="hw-action-btn" id="btnRevForceBoth">Force A/V Reverse</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== OVERLAY E: SAVE RECIPE NAMING DIALOG ==================== -->
+      <div class="overlay-mask hidden" id="saveRecipeOverlay">
+        <div class="dialog-card">
+          <h3 class="dialog-title" id="lblSaveRecipePrompt">Name your cursed recipe:</h3>
+          <input type="text" id="recipeNameInput" class="hw-text-input" maxlength="40" />
+          <div class="modal-btn-pair">
+            <button type="button" class="hw-action-btn" id="btnCancelSaveRecipe">CANCEL</button>
+            <button type="button" class="hw-action-btn accent-outline" id="btnConfirmSaveRecipe">SAVE</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== OVERLAY F: DEDICATED AVATAR CROPPER MODAL ==================== -->
+      <div class="overlay-mask hidden" id="avatarModal">
+        <div class="dialog-card avatar-crop-card">
+          <div class="drawer-head compact-head">
+            <h3 class="dialog-title" id="lblAvatarModalTitle">CUSTOM OPERATOR ID</h3>
+            <button type="button" class="win-ctrl-btn" id="btnCloseAvatarModal">✕</button>
+          </div>
+
+          <div class="crop-stage-wrap">
+            <canvas id="avatarCropCanvas" width="180" height="180"></canvas>
+          </div>
+
+          <div class="crop-controls">
+            <button type="button" class="hw-action-btn full-w" id="btnPickAvatarFile">Choose Image</button>
+            <div class="crop-row">
+              <span id="lblCropZoom">Zoom</span>
+              <input type="range" id="avatarZoomSlider" min="100" max="350" value="100" class="hw-range" />
+            </div>
+            <div class="crop-row">
+              <span id="lblCropScan">CRT Scanlines</span>
+              <div class="scan-seg" id="cropScanSeg">
+                <button type="button" class="mini-seg" data-scan="off" id="btnScanOff">Off</button>
+                <button type="button" class="mini-seg active" data-scan="light" id="btnScanLight">Light</button>
+                <button type="button" class="mini-seg" data-scan="heavy" id="btnScanHeavy">Heavy</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="modal-btn-pair">
+            <button type="button" class="hw-action-btn" id="btnResetAvatarDefault">Clear to + ADD ID</button>
+            <button type="button" class="hw-action-btn accent-outline" id="btnSaveAvatarCrop">Save ID</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== OVERLAY G: ⚙️ SPACIOUS SETTINGS SLIDE-OUT DRAWER ==================== -->
+      <div class="drawer-backdrop hidden" id="settingsBackdrop">
+        <aside class="settings-drawer" id="settingsDrawer">
+          <div class="drawer-head">
+            <span class="drawer-title" id="lblSettingsTitle">SYSTEM CONFIG // SETTINGS</span>
+            <button type="button" class="win-ctrl-btn" id="btnCloseSettings">✕</button>
+          </div>
+
+          <div class="drawer-scroll">
+            <!-- 1. Output Card -->
+            <div class="cfg-card">
+              <div class="cfg-sec-title" id="lblSecOutput">OUTPUT &amp; PIPELINE</div>
+              <div class="cfg-row">
+                <span id="lblOutDirMode">Output Location</span>
+                <select id="cfgOutDirMode" class="hw-select">
+                  <option value="same" id="optOutSame">Same as Source File</option>
+                  <option value="custom" id="optOutCustom">Custom Fixed Folder</option>
+                </select>
+              </div>
+              <div class="cfg-row hidden" id="cfgCustomDirRow">
+                <span class="custom-dir-path" id="cfgCustomDirText"></span>
+                <button type="button" class="mini-hw-btn" id="btnPickOutFolder">Browse...</button>
+              </div>
+              <label class="cfg-check-row">
+                <span id="lblCleanCombo">Auto-clean intermediate files when Stacking Buffs</span>
+                <input type="checkbox" id="cfgCleanCombo" checked />
+              </label>
+              <label class="cfg-check-row">
+                <span id="lblAutoOpenDir">Auto-open folder when rendering finishes</span>
+                <input type="checkbox" id="cfgAutoOpenDir" />
+              </label>
+            </div>
+
+            <!-- 2. Appearance Card -->
+            <div class="cfg-card">
+              <div class="cfg-sec-title" id="lblSecAppear">APPEARANCE &amp; IDENTITY</div>
+              <div class="cfg-row">
+                <span id="lblCfgLang">Interface Language</span>
+                <select id="cfgLangSelect" class="hw-select"></select>
+              </div>
+              <div class="cfg-row">
+                <span id="lblCfgTheme">Hardware Skin</span>
+                <select id="cfgThemeSelect" class="hw-select">
+                  <option value="obsidian" id="optThemeObsidian">1. Stealth Obsidian</option>
+                  <option value="amber" id="optThemeAmber">2. Amber Lab</option>
+                  <option value="green" id="optThemeGreen">3. Biohazard Green</option>
+                  <option value="purple" id="optThemePurple">4. Electric Purple</option>
+                  <option value="silver" id="optThemeSilver">5. Retro Silver (Light)</option>
+                </select>
+              </div>
+              <div class="cfg-row">
+                <span id="lblCfgNickname">Operator Badge Name</span>
+                <input type="text" id="cfgNicknameInput" class="hw-text-input compact-in" maxlength="22" />
+              </div>
+              <div class="cfg-row">
+                <span id="lblCfgAvatar">Operator Avatar</span>
+                <button type="button" class="mini-hw-btn" id="btnSettingsEditAvatar">Open Cropper</button>
+              </div>
+              <div class="cfg-row">
+                <span id="lblCfgScanline">Scanline Intensity</span>
+                <select id="cfgScanlineSelect" class="hw-select">
+                  <option value="off" id="optScanOff">Off</option>
+                  <option value="light" id="optScanLight">Light</option>
+                  <option value="heavy" id="optScanHeavy">Heavy</option>
+                </select>
+              </div>
+              <label class="cfg-check-row">
+                <span id="lblCfgSfx">Hardware Micro-Switch Click Sound</span>
+                <input type="checkbox" id="cfgUiSfx" checked />
+              </label>
+              <label class="cfg-check-row">
+                <span id="lblRevSyncVideo">Sync Video Reverse (&lt;=60s safe)</span>
+                <input type="checkbox" id="cfgRevSyncVideo" />
+              </label>
+            </div>
+
+            <!-- 3. Recipe Vault Card -->
+            <div class="cfg-card">
+              <div class="cfg-sec-title" id="lblSecRecipes">RECIPE VAULT</div>
+              <div class="cfg-btn-grid">
+                <button type="button" class="mini-hw-btn" id="btnExportRecipes">Export (.json)</button>
+                <button type="button" class="mini-hw-btn" id="btnImportRecipes">Import (.json)</button>
+                <button type="button" class="mini-hw-btn" id="btnClearRecipes">Wipe Custom Recipes</button>
+                <button type="button" class="mini-hw-btn danger-text" id="btnFactoryReset">Factory Reset All</button>
+              </div>
+            </div>
+
+            <!-- 4. System & Open-Source Disclaimer Card -->
+            <div class="cfg-card">
+              <div class="cfg-sec-title" id="lblSecAbout">SYSTEM &amp; TELEMETRY</div>
+              <div class="cfg-row">
+                <span id="lblFfmpegStatus">FFmpeg Engine</span>
+                <span class="ff-badge" id="cfgFfmpegBadge">● Ready</span>
+              </div>
+              <label class="cfg-check-row">
+                <span id="lblAlwaysOnTop">Pin Window Always on Top</span>
+                <input type="checkbox" id="cfgAlwaysOnTop" />
+              </label>
+              <div class="stats-readout" id="cfgStatsReadout">DESTROYED: 0 | MAX COMBO: x0</div>
+              <button type="button" class="mini-hw-btn full-w" id="btnOpenGithub">CRUSTY LAB v2.0 · GitHub</button>
+              <p class="disclaimer-box" id="lblDisclaimer"></p>
+            </div>
+
+            <button type="button" class="hw-action-btn full-w drawer-bottom-close" id="btnCloseSettingsBottom">Done / Close Settings</button>
+          </div>
+        </aside>
+      </div>
+
+      <div class="toast-pill hidden" id="toastPill"></div>
+    </main>
+  </div>
+
+  <audio id="previewAudioEl" preload="none"></audio>
+  <script src="app.js"></script>
+</body>
+</html>

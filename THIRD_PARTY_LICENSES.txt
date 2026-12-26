@@ -1,0 +1,40 @@
+================================================================================
+CRUSTY LAB // 包浆音效厂 v2.0 — THIRD-PARTY OPEN SOURCE NOTICES
+================================================================================
+
+1. FFmpeg & FFprobe (Bundled Standalone Binaries in Windows Portable Releases)
+--------------------------------------------------------------------------------
+   Website: https://ffmpeg.org/
+   Binary Provider: Gyan.dev FFmpeg Builds (https://www.gyan.dev/ffmpeg/builds/)
+   License: GNU General Public License version 3 (GPLv3) / LGPLv2.1+
+
+   CRUSTY LAB invokes `ffmpeg.exe` and `ffprobe.exe` strictly as separate,
+   unmodified external command-line processes via standard OS process pipes.
+   In compliance with FFmpeg's licensing terms:
+   - FFmpeg is trademarked by Fabrice Bellard, originator of the FFmpeg project.
+   - Complete corresponding source code and build configurations for the Gyan.dev
+     FFmpeg binaries are publicly available at:
+     https://github.com/FFmpeg/FFmpeg
+     https://www.gyan.dev/ffmpeg/builds/
+
+2. PyWebView
+--------------------------------------------------------------------------------
+   Website: https://pywebview.flowrl.com/
+   License: BSD 3-Clause License
+   Copyright (c) 2014-2026 Roman Sirokov and contributors
+
+3. Python.NET (pythonnet) & clr_loader
+--------------------------------------------------------------------------------
+   Website: https://pythonnet.github.io/
+   License: MIT License
+
+4. Bottle (Python Web Framework)
+--------------------------------------------------------------------------------
+   Website: https://bottlepy.org/
+   License: MIT License
+   Copyright (c) Marcel Hellkamp
+
+5. Pillow (PIL Fork — Build-time Icon Processing)
+--------------------------------------------------------------------------------
+   Website: https://python-pillow.org/
+   License: MIT-CMU License
