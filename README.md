@@ -14,6 +14,11 @@
 </div>
 
 ---
+<p align="center">
+  <img src="docs/hero_pro_obsidian.png" width="59%" alt="CRUSTY LAB Pro Lab — Stealth Obsidian" />
+  &nbsp;
+  <img src="docs/normal_silver.png" width="36%" alt="CRUSTY LAB Normal Mode — Retro Silver" />
+</p>
 
 ## ⚡ 为什么做这个小工具 / Why Crusty Lab?
 
