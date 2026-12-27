@@ -34,7 +34,7 @@
 
 | 1. Stealth Obsidian | 2. Amber Lab | 3. Biohazard Green | 4. Electric Purple | 5. Retro Silver |
 | :---: | :---: | :---: | :---: | :---: |
-| `docs/preview_skin_1_obsidian.png` | `docs/preview_skin_2_amber.png` | `docs/preview_skin_3_green.png` | `docs/preview_skin_4_purple.png` | `docs/preview_skin_5_silver.png` |
+| <img src="docs/preview_skin_1_obsidian.png" width="160" /> | <img src="docs/preview_skin_2_amber.png" width="160" /> | <img src="docs/preview_skin_3_green.png" width="160" /> | <img src="docs/preview_skin_4_purple.png" width="160" /> | <img src="docs/preview_skin_5_silver.png" width="160" /> |
 
 ---
 
