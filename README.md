@@ -4,7 +4,7 @@
 
 # CRUSTY LAB v2.0
 
-**No Python Needed · No FFmpeg Setup · Unzip & Detonate**
+**No Python Needed · No FFmpeg Setup · Click, Fry & Detonate**
 
 <p>
   <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-18191D?style=flat-square" alt="Platform" />
@@ -13,8 +13,12 @@
 </p>
 
 <p>
-  <a href="https://github.com/SelenWorks/crusty-lab/releases/latest">
-    <img src="https://img.shields.io/badge/DOWNLOAD_v2.0_PORTABLE_(WIN64)-E53935?style=for-the-badge" alt="Download v2.0 Portable" />
+  <a href="https://github.com/SelenWorks/crusty-lab/releases/download/v2.0.0/CRUSTY_LAB_v2.0_Setup.exe">
+    <img src="https://img.shields.io/badge/DOWNLOAD_INSTALLER_(133_MB)-E53935?style=for-the-badge" alt="Download Installer" />
+  </a>
+  &nbsp;
+  <a href="https://github.com/SelenWorks/crusty-lab/releases/download/v2.0.0/CrustyLab_v2.0_Win64_Portable.zip">
+    <img src="https://img.shields.io/badge/PORTABLE_ZIP_(NO_INSTALL)-2B2D35?style=for-the-badge" alt="Download Portable ZIP" />
   </a>
 </p>
 
