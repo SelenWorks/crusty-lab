@@ -2,15 +2,18 @@
 
 <img src="assets/icon.png" alt="CRUSTY LAB v2.0 Icon" width="128" />
 
-# CRUSTY LAB // 包浆音效厂 v2.0
+# CRUSTY LAB v2.0
 
-**免装 Python · 免配 FFmpeg · 解压双击即用**  
 **No Python Needed · No FFmpeg Setup · Unzip & Detonate**
 
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-18191D?style=flat-square)](#)
 [![License: MIT](https://img.shields.io/badge/License-MIT-F0F0F2?style=flat-square)](LICENSE)
 [![Languages](https://img.shields.io/badge/i18n-EN%20%7C%20%E7%AE%80%E4%B8%AD%20%7C%20%E6%97%A5%E6%9C%AC%E8%AA%9E%20%7C%20%ED%95%9C%EA%B5%AD%EC%96%B4%20%7C%20ES%20%7C%20RU%20%7C%20PT--BR-A855F7?style=flat-square)](#)
-
+<p>
+  <a href="https://github.com/SelenWorks/crusty-lab/releases/latest">
+    <img src="https://img.shields.io/badge/DOWNLOAD_v2.0_PORTABLE_(WIN64)-E53935?style=for-the-badge" alt="Download v2.0 Portable" />
+  </a>
+</p>
 </div>
 
 ---
