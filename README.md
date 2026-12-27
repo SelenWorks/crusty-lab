@@ -38,11 +38,19 @@
 
 ---
 
-## 🔥 Before / After 包浆对比演示 / Before & After Demo
+## 🎬 Before / After 包浆对比演示 / Before & After Demo
 
-| Raw Innocent Footage (原片良民) | LV.5 UN Banned Crust (核爆包浆成品) |
-| :---: | :---: |
-| `docs/demo_before.mp4` | `docs/demo_after_crusty.mp4` |
+**Before — Raw Innocent Footage (`5.6 MB`, 原素材)**
+
+https://github.com/user-attachments/assets/4e1a65da-45c0-46b9-914b-3380278e3ec8
+
+> [!CAUTION]
+> **⚠️ 护耳警告 / VOLUME WARNING**：打开下方第二个视频前，**请务必先将音量调低至 20% 以下！**
+> **Lower your volume below 20% before playing the second video — seriously.**
+
+**After — 1-Click UN Banned Crust (`231 KB`, 一键核爆包浆成品)**
+
+https://github.com/user-attachments/assets/abb5f819-3689-4cb5-8d90-b4a622f6f593
 
 ---
 
