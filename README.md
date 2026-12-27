@@ -29,6 +29,9 @@
 </p>
 
 ## ⚡ Why Crusty Lab?
+<p align="center">
+  <img src="docs/demo_hero.gif" width="680" alt="CRUSTY LAB Live Video Shredder Demo" />
+</p>
 
 A precision industrial-hardware Windows desktop unit engineered to deep-fry videos, clip bass into tectonic oblivion, and age pristine 4K footage into 2006 infrared cybercafe relics — while keeping your original source file **100% untouched**.
 
