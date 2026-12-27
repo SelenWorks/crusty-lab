@@ -83,16 +83,17 @@ CRUSTY2-A:eNodzcEKwyAQBNBfKXOWYGNoqPee-wlhNZsqmCpqTiH_3qWnZZjH7IkvLF5U13rst7dLsX
 *Engineered something even more cursed? Drop your `CRUSTY2-A:...` code in [Issues](https://github.com/SelenWorks/crusty-lab/issues)!*
 
 ---
-## 🔥 Key Features
 
-- **Zero-Dependency Portable**: Built-in `ffmpeg.exe` & `ffprobe.exe` (automatically falls back to system `PATH` if removed).
-- **24 Curated Audio Presets**: `BOOM` / `VOICE` / `RUIN` / `CURSED` + `MY LAB` custom shareable recipe vault (`CRUSTY2-A:...` short codes) & independent `REVERSE` toggle with `>60s` RAM safety guard.
-- **Expandable Dual-Column Expert Labs (`460×700` ↔ `760×700`)**:
-  - **AUDIO LAB**: Live clipping oscilloscope + `PREVIEW 3s` (`Space` shortcut) with independent **40% safe local volume slider** + 10 DSP parameters.
-  - **SHREDDER**: 16:9 live CRT preview + `HOLD FOR ORIGINAL` + real debounced FFmpeg macroblock/glitch preview.
-- **Quick Video Ruin**: Continuous `Deep Fry`, authentic bilinear+boxblur `Boomer Blur` (never cheap mosaic), and sharp nearest-neighbor `Pixelate`.
-- **Frictionless Workflow**: Drag & drop, `Ctrl+V` paste file directly from clipboard, built-in 3s zero-size demo clip generator, native outward mouse drag straight into Discord/WeChat/QQ/Desktop, and safe multi-round **Stack More Buffs**.
-- **7 Native Meme Localizations**: English (default), Simplified Chinese, Japanese, Korean, Spanish, Russian, and Brazilian Portuguese.
+## ⚙️ Hardware Spec Sheet
+
+| Module | Specification |
+| :--- | :--- |
+| **Runtime** | Zero-Dependency Win64 Portable · Bundled `ffmpeg.exe` & `ffprobe.exe` (falls back to system `PATH`) |
+| **Audio Engine** | 24 Curated Presets (`BOOM` / `VOICE` / `RUIN` / `CURSED`) + `MY LAB` Recipe Vault (`CRUSTY2-A:...`) + `REVERSE` (`>60s` RAM guard) |
+| **Expert Labs** | Dual-Column Expandable UI (`460×700` ↔ `760×700`) · **AUDIO LAB** (oscilloscope + 3s 40%-safe preview + 10 DSP params) & **SHREDDER** (16:9 CRT + `HOLD FOR ORIGINAL`) |
+| **Video Pipeline** | Continuous `Deep Fry`, authentic `Boomer Blur`, sharp `Pixelate`, `FPS Drop`, `Bitrate Starve`, `Wide Stretch` & `Alien Hue` |
+| **Workflow** | Drag & drop · `Ctrl+V` clipboard paste · 3s built-in test clip · Native outward drag to Discord/WeChat/QQ · **Stack More Buffs** |
+| **Localization** | 7 Native Languages — English (default), 简体中文, 日本語, 한국어, Español, Русский, Português (BR) |
 
 ---
 
@@ -127,3 +128,17 @@ python -m venv .venv
 
 # 4. Build portable --onedir --noupx Windows release & shareable .zip
 .\.venv\Scripts\python.exe build_release.py
+```
+
+> Packaging Rule: PyInstaller is strictly invoked with `--onedir --noupx` (UPX is disabled to prevent antivirus false positives and DLL corruption).
+
+---
+
+## 📄 License
+
+Licensed under the <a href="LICENSE">MIT License</a>. See <a href="THIRD_PARTY_LICENSES.txt">THIRD_PARTY_LICENSES.txt</a> for bundled FFmpeg (GPLv3/LGPL) and third-party library notices.
+
+<div align="center">
+  <br />
+  <sub>☢️ <strong>CRUSTY LAB v2.0</strong> — Engineered with 0% productivity in mind by <a href="https://github.com/SelenWorks">SelenWorks</a>.<br />If this ruined a perfectly good video, drop a ⭐!</sub>
+</div>
