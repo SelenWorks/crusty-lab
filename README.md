@@ -61,7 +61,28 @@ https://github.com/user-attachments/assets/4e1a65da-45c0-46b9-914b-3380278e3ec8
 https://github.com/user-attachments/assets/abb5f819-3689-4cb5-8d90-b4a622f6f593
 
 ---
+## 🧪 Curated Cursed Recipes (Click to Copy)
 
+> Copy any short code below → open **CRUSTY LAB → `MY LAB` → Import** to instantly load the exact DSP chain.
+
+**1. 2006 Cybercafe Mic** — Blown-out `+35 dB` mic gain, harsh treble, crunchy bitcrush & tinny room echo:
+```text
+CRUSTY2-A:eNoljUsOwjAMRK9SzTpCgfIR2bLmDMgxDokU2iouC1T17hh15Znx83jBgICD9-fu9o3SmJJ098JwmBAWvKgY0J8cIqki7C-2KDNnkw46iTxN7f7x3CRWMdc7cPuoIUe7E86jhdeNeI_VnLcSGraZSeWRarF3iarKuv4AVtIsCA
+```
+
+**2. Discord Mod Villain** — Deep `0.7×` pitch, sluggish `0.9×` monologue cadence & heavy sub-bass crunch:
+```text
+CRUSTY2-A:eNoljcEKwjAQBX-lvHMQFYuas1evXiVNtiawJiFbT6X_3q09vYEZeDMyLB5JfGmhe5bQvRKzSxkGFXbGZ2N7vhsMTkSpV5EmH2GPh6uBVKKwsRZTo4EJ9mTg2080udwMyMeiwV9_C-9cXd43OqH3yEnPRsdCy7ICvcks7w
+```
+
+**3. Eardrum Obliterator** — Maximum `+32 dB` clipping, `+24 dB` bassquake, cavernous `426 ms` echo & tremolo wobble:
+```text
+CRUSTY2-A:eNodzcEKwyAQBNBfKXOWYGNoqPee-wlhNZsqmCpqTiH_3qWnZZjH7IkvLF5U13rst7dLsXOlnisUCuyJD0URZlRw1BrsOEkRuw-wepiNQivMK-x90LNCr-wSi1fw9WiCzFOBfciw0_j4gz0nSYILybKWG6jxsqUoDzdKja_rB5cfLj8
+```
+
+*Engineered something even more cursed? Drop your `CRUSTY2-A:...` code in [Issues](https://github.com/SelenWorks/crusty-lab/issues)!*
+
+---
 ## 🔥 Key Features
 
 - **Zero-Dependency Portable**: Built-in `ffmpeg.exe` & `ffprobe.exe` (automatically falls back to system `PATH` if removed).
