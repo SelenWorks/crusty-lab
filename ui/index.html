@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>CRUSTY LAB v2.0</title>
+  <title>CRUSTY LAB v2.1</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -60,8 +60,8 @@
           <svg viewBox="0 0 20 20"><use href="#ico-gear"></use></svg>
         </button>
         <div class="brand-group">
-          <span class="brand-title" id="brandTitleText">CRUSTY LAB</span>
-          <span class="brand-ver" id="brandVerText">v2.0</span>
+          <span class="brand-title" id="brandTitleText">CRUSTY LAB v2.1</span>
+          <span class="brand-ver" id="brandVerText"></span>
         </div>
       </div>
 
@@ -246,24 +246,20 @@
             <button type="button" class="mini-hw-btn" id="btnQuickVideoRandom">🎲 RANDOM</button>
           </div>
 
-          <!-- V1. VIDEO NORMAL MODE: QUICK RUIN (3 Sliders + 4 Quick Tiers + MY RUIN) -->
+          <!-- V1. VIDEO NORMAL MODE: SYMMETRIC 6 PRESETS + RANDOM + MY RUIN -->
           <div class="normal-view" id="viewVideoQuick">
-            <div class="sliders-stack quick-sliders" id="videoQuickSliders"></div>
-
-            <!-- 4 Quick Preset Buttons ( strictly drives the 3 continuous sliders above! ) -->
-            <div class="quick-tier-row" id="quickTierRow">
-              <button type="button" class="quick-tier-btn" data-tier="light" id="btnTierLight">Light Crust</button>
-              <button type="button" class="quick-tier-btn" data-tier="patina" id="btnTierPatina">Cyber Mold</button>
-              <button type="button" class="quick-tier-btn" data-tier="mosaic" id="btnTierMosaic">Pixel Face</button>
-              <button type="button" class="quick-tier-btn" data-tier="disaster" id="btnTierDisaster">Total Mush</button>
+            <div class="subcat-tabs two-cols" id="videoCatTabs">
+              <button type="button" class="subcat-btn active" data-vcat="presets" id="vcatBtnPresets">PRESETS</button>
+              <button type="button" class="subcat-btn" data-vcat="myruin" id="vcatBtnMyruin">MY RUIN PRESETS</button>
             </div>
 
-            <div class="my-ruin-section">
-              <div class="my-ruin-header">
-                <span class="my-ruin-label" id="lblMyRuinTitle">MY RUIN PRESETS</span>
+            <div class="preset-grid" id="videoPresetGrid"></div>
+
+            <div class="vault-panel hidden" id="videoVaultPanel">
+              <div class="vault-toolbar">
                 <button type="button" class="mini-hw-btn" id="btnPasteVideoCode">Paste Share Code</button>
               </div>
-              <div class="vault-list compact-vault" id="videoVaultList"></div>
+              <div class="vault-list" id="videoVaultList"></div>
             </div>
           </div>
 
@@ -398,7 +394,7 @@
           <div class="done-three-btns">
             <button type="button" class="hw-action-btn" id="btnOpenOutFolder">Open File Location</button>
             <button type="button" class="hw-action-btn accent-outline" id="btnStackBuff">Stack More Buffs</button>
-            <button type="button" class="hw-action-btn" id="btnDoneBack">Back</button>
+            <button type="button" class="hw-action-btn" id="btnDoneBack">Done / New File</button>
           </div>
         </div>
       </div>
@@ -414,18 +410,6 @@
           </div>
           <pre class="tech-log-box hidden" id="techLogBox"></pre>
           <button type="button" class="hw-action-btn full-w" id="btnCloseError">Back to Lab</button>
-        </div>
-      </div>
-
-      <!-- ==================== OVERLAY D: >60s VIDEO REVERSE MEMORY GUARD ==================== -->
-      <div class="overlay-mask hidden" id="reverseWarnOverlay">
-        <div class="dialog-card">
-          <h3 class="dialog-title" id="lblRevWarnTitle">Long Video Reverse Warning (&gt;60s)</h3>
-          <p class="err-deadpan" id="lblRevWarnMsg"></p>
-          <div class="modal-btn-pair">
-            <button type="button" class="hw-action-btn accent-outline" id="btnRevAudioOnly">Audio Reverse Only</button>
-            <button type="button" class="hw-action-btn" id="btnRevForceBoth">Force A/V Reverse</button>
-          </div>
         </div>
       </div>
 
@@ -480,7 +464,7 @@
       <div class="drawer-backdrop hidden" id="settingsBackdrop">
         <aside class="settings-drawer" id="settingsDrawer">
           <div class="drawer-head">
-            <span class="drawer-title" id="lblSettingsTitle">SYSTEM CONFIG // SETTINGS</span>
+            <span class="drawer-title" id="lblSettingsTitle">SYSTEM SETTINGS</span>
             <button type="button" class="win-ctrl-btn" id="btnCloseSettings">✕</button>
           </div>
 
@@ -547,8 +531,8 @@
                 <input type="checkbox" id="cfgUiSfx" checked />
               </label>
               <label class="cfg-check-row">
-                <span id="lblRevSyncVideo">Sync Video Reverse (&lt;=60s safe)</span>
-                <input type="checkbox" id="cfgRevSyncVideo" />
+                <span id="lblRevSyncVideo">Sync Video Reverse</span>
+                <input type="checkbox" id="cfgRevSyncVideo" checked />
               </label>
             </div>
 
@@ -575,7 +559,7 @@
                 <input type="checkbox" id="cfgAlwaysOnTop" />
               </label>
               <div class="stats-readout" id="cfgStatsReadout">DESTROYED: 0 | MAX COMBO: x0</div>
-              <button type="button" class="mini-hw-btn full-w" id="btnOpenGithub">CRUSTY LAB v2.0 · GitHub</button>
+              <button type="button" class="mini-hw-btn full-w" id="btnOpenGithub">CRUSTY LAB v2.1 · GitHub</button>
               <p class="disclaimer-box" id="lblDisclaimer"></p>
             </div>
 

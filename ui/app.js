@@ -1,19 +1,68 @@
 /* ==========================================================================
-   CRUSTY LAB // 包浆音效厂 v2.0 (Ultimate Polish Edition) — Studio Controller
-   - Global Shared `uiMode` ('normal' 460x700 | 'pro' 760x700) with top-left anchor
-   - Single Source of Truth (`audioSource` & `videoSource`) preventing preset/lab clash
-   - 0ms Instant Drop Feedback + Async ffprobe + Silent Background Warmup
-   - Normal Mode 3s Preview (in-place 40% safe audio OR lightweight 3s A+V popover)
-   - Shredder Pro 3s Muted Dynamic Video Loop + Hold-Original Motion Comparison
-   - Throttled Slider Micro-Switch SFX & 7-Language Anti-Clip Buff Capsules
+   CRUSTY LAB v2.1 — Studio Controller
+   - Global Shared `uiMode` ('normal' 460x700 | 'pro' 760x700) with locked top-left anchor
+   - Symmetric Normal Video Presets (6 One-Click Presets + Random + MY RUIN)
+   - Unified 10-Parameter v2.1 Video Schema (`saturation`, `contrast_burn`, `pixelate`, `fps_drop` + 6 Advanced)
+   - `activeVideoPreset` Bidirectional Sync + v2.0 Legacy `deep_fry` Compatibility Shim
+   - `previewGen` Generation-Token Race Guard + Instant Click-to-Cancel on all 3 Previews & Export
+   - Post-Export Closed-Loop State Machine (`Done / New File` & `Stack More Buffs`)
+   - Top-Centered Singleton Click-Through Toast & Single-Line Scrollable Buff Bar
    ========================================================================== */
 
-const QUICK_TIERS = {
-  light:    { deep_fry: 28, blur: 16, pixelate: 15 },
-  patina:   { deep_fry: 62, blur: 32, pixelate: 38 },
-  mosaic:   { deep_fry: 44, blur: 8,  pixelate: 78 },
-  disaster: { deep_fry: 88, blur: 70, pixelate: 85 }
+const DEFAULT_VIDEO_PARAMS = {
+  saturation: 0,
+  contrast_burn: 0,
+  pixelate: 0,
+  fps_drop: 0,
+  bitrate_starve: 0,
+  blur: 0,
+  wide_stretch: 0,
+  alien_hue: 0,
+  rgb_glitch: 0,
+  cursed_invert: false
 };
+
+const FALLBACK_VIDEO_PRESETS = [
+  { id: "light", danger: 20, params: { saturation: 28, contrast_burn: 24, pixelate: 16, fps_drop: 0, bitrate_starve: 22, blur: 14, wide_stretch: 0, alien_hue: 0, rgb_glitch: 0, cursed_invert: false } },
+  { id: "patina", danger: 45, params: { saturation: 64, contrast_burn: 58, pixelate: 34, fps_drop: 24, bitrate_starve: 52, blur: 26, wide_stretch: 0, alien_hue: 14, rgb_glitch: 18, cursed_invert: false } },
+  { id: "mosaic", danger: 48, params: { saturation: 38, contrast_burn: 36, pixelate: 84, fps_drop: 18, bitrate_starve: 42, blur: 8, wide_stretch: 0, alien_hue: 0, rgb_glitch: 0, cursed_invert: false } },
+  { id: "disaster", danger: 82, params: { saturation: 86, contrast_burn: 84, pixelate: 76, fps_drop: 64, bitrate_starve: 88, blur: 64, wide_stretch: 24, alien_hue: 0, rgb_glitch: 36, cursed_invert: false } },
+  { id: "nokia_2008", danger: 56, params: { saturation: -26, contrast_burn: 28, pixelate: 38, fps_drop: 84, bitrate_starve: 84, blur: 18, wide_stretch: 0, alien_hue: 0, rgb_glitch: 0, cursed_invert: false } },
+  { id: "cctv_ghost", danger: 60, params: { saturation: -68, contrast_burn: 76, pixelate: 20, fps_drop: 74, bitrate_starve: 58, blur: 46, wide_stretch: 0, alien_hue: 26, rgb_glitch: 24, cursed_invert: false } }
+];
+
+function upgradeLegacyVideoParams(raw) {
+  const p = { ...(raw || {}) };
+  if ("deep_fry" in p && !("saturation" in p) && !("contrast_burn" in p)) {
+    p.saturation = Number(p.deep_fry || 0);
+    p.contrast_burn = Number(p.deep_fry || 0);
+  }
+  if ("bitrate" in p && !("bitrate_starve" in p)) p.bitrate_starve = Number(p.bitrate || 0);
+  if ("stretch" in p && !("wide_stretch" in p)) p.wide_stretch = Number(p.stretch || 0);
+  if ("glitch" in p && !("rgb_glitch" in p)) p.rgb_glitch = Number(p.glitch || 0);
+  if ("invert" in p && !("cursed_invert" in p)) p.cursed_invert = Boolean(p.invert);
+  if ("hue" in p && !("alien_hue" in p)) {
+    const deg = ((Number(p.hue || 0) % 360) + 360) % 360;
+    p.alien_hue = Math.round(Math.max(0, Math.min(100, deg / 3)));
+  }
+  if ("resolution" in p && !("pixelate" in p && p.pixelate)) {
+    p.pixelate = Number(p.resolution || 0);
+  }
+  return {
+    saturation: Math.max(-100, Math.min(100, Number(p.saturation || 0))),
+    contrast_burn: Math.max(0, Math.min(100, Number(p.contrast_burn || 0))),
+    pixelate: Math.max(0, Math.min(100, Number(p.pixelate || 0))),
+    fps_drop: Math.max(0, Math.min(100, Number(p.fps_drop || 0))),
+    bitrate_starve: Math.max(0, Math.min(100, Number(p.bitrate_starve || 0))),
+    blur: Math.max(0, Math.min(100, Number(p.blur || 0))),
+    wide_stretch: Math.max(0, Math.min(100, Number(p.wide_stretch || 0))),
+    alien_hue: Math.max(0, Math.min(100, Number(p.alien_hue || 0))),
+    rgb_glitch: Math.max(0, Math.min(100, Number(p.rgb_glitch || 0))),
+    cursed_invert: typeof p.cursed_invert === "number" ? p.cursed_invert > 0.5 : Boolean(p.cursed_invert)
+  };
+}
+
+const videoParamsStore = { ...DEFAULT_VIDEO_PARAMS };
 
 const state = {
   settings: {
@@ -22,6 +71,7 @@ const state = {
     nickname: "",
     scanline: "light",
     ui_sfx: true,
+    reverse_sync_video: true,
     out_dir_mode: "same",
     custom_out_dir: "",
     clean_combo_intermediate: true,
@@ -32,33 +82,45 @@ const state = {
   locale: null,
   languages: [],
   presets: [],
+  videoPresets: FALLBACK_VIDEO_PRESETS,
   recipes: { audio: [], video: [] },
   ffmpeg: { ready: true, source: "local", path: "" },
+  defaults: {
+    audio_lab: {
+      gain: 0, bass: 0, pitch: 1.0, speed: 1.0,
+      treble: 0, lowpass: 20000, crush: 0, echo: 0, tremolo: 0, pan: 0, phase_flip: false
+    },
+    video_params: { ...DEFAULT_VIDEO_PARAMS }
+  },
 
   // Global Shared Mode ('normal' = 460x700 | 'pro' = 760x700) & Domain ('audio' | 'video')
   uiMode: "normal",
   activeDomain: "audio",
   activeAudioCat: "boom",
+  activeVideoCat: "presets",
 
-  // Single Source of Truth for Equipped Effects (cross-mode mix-and-match safe!)
-  audioSource: "none",          // 'none' | 'preset' | 'custom' | 'lab'
-  videoSource: "none",          // 'none' | 'quick' | 'shredder'
+  // Single Source of Truth for Audio & Video Effects
+  audioSource: "none",               // 'none' | 'preset' | 'custom' | 'lab'
   selectedPresetId: null,
   selectedCustomAudioId: null,
+
+  activeVideoPreset: null,           // preset id (when builtin) or recipe name (when custom) or null (custom sliders)
+  activeVideoPresetKind: null,       // 'builtin' | 'custom' | null
   selectedCustomVideoId: null,
+
   reverseAudio: false,
-  reverseVideoSync: false,
-  reverseForceApprovedForPath: null,
+  reverseVideoSync: true,
 
   audioLab: {
     gain: 0, bass: 0, pitch: 1.0, speed: 1.0,
-    treble: 0, crush: 0, echo: 0, tremolo: 0, pan: 0, phase_flip: false
+    treble: 0, lowpass: 20000, crush: 0, echo: 0, tremolo: 0, pan: 0, phase_flip: false
   },
-  quickRuin: { deep_fry: 0, blur: 0, pixelate: 0 },
-  shredder: {
-    deep_fry: 0, blur: 0, pixelate: 0, resolution: 0, fps_drop: 0,
-    bitrate: 0, stretch: 0, hue: 0, glitch: 0, invert: false, flip: false
-  },
+  videoParams: videoParamsStore,
+  shredder: videoParamsStore,        // Alias pointing to exact same object
+
+  // Structured Mascot Quote State for 7-Language Live Hot-Swapping
+  currentMascotState: { key: "idle", idx: 0, warningKey: "" },
+  activeRenderStage: null,
 
   // Media & Combo Tracking
   isProbing: false,
@@ -69,11 +131,15 @@ const state = {
   lastOutputPath: null,
   lastTechLog: "",
 
-  // Preview & Render runtime
+  // Generation Token & Preview / Render Runtime
+  previewGen: 0,
   isRendering: false,
+  isAudioPreviewLoading: false,
   isAudioPreviewPlaying: false,
   audioPreviewOrigin: null,
+  isShredPreviewLoading: false,
   isShredDynamicPlaying: false,
+  isComboPreviewLoading: false,
   isNormalPopoverOpen: false,
   previewVolume: 0.40,
   scopePeaks: [],
@@ -146,13 +212,15 @@ function t(path, fallback = "") {
   return cur;
 }
 
+// Step 6.3: Top-Centered Singleton Click-Through Toast (2s reset, zero stacking, pointer-events: none)
 let toastTimer = null;
 function showToast(msg) {
+  if (!msg) return;
   const el = $("toastPill");
   el.textContent = msg;
   el.classList.remove("hidden");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.add("hidden"), 2300);
+  toastTimer = setTimeout(() => el.classList.add("hidden"), 2000);
 }
 
 function setBubble(text) {
@@ -165,70 +233,167 @@ function pickRandom(arr) {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
+const MASCOT_QUOTE_PATHS = {
+  idle: "quotes.idle",
+  loaded_video: "quotes.loaded",
+  loaded_audio: "quotes.loaded",
+  stacked: "quotes.loaded",
+  probing: "quotes.probing",
+  panic: "quotes.panic",
+  exported: "quotes.done"
+};
+
+function renderMascotQuote() {
+  const ms = state.currentMascotState || { key: "idle", idx: 0, warningKey: "" };
+  if (ms.key === "pure_audio_notice") {
+    setBubble(t("app.audio_tab_pure_notice"));
+    return;
+  }
+  if (ms.key === "i18n_key" && ms.warningKey) {
+    setBubble(t(ms.warningKey));
+    return;
+  }
+  const dictPath = MASCOT_QUOTE_PATHS[ms.key] || "quotes.idle";
+  const pool = t(dictPath, []);
+  if (Array.isArray(pool) && pool.length > 0) {
+    const safeIdx = ((Number(ms.idx) || 0) % pool.length + pool.length) % pool.length;
+    setBubble(pool[safeIdx]);
+  } else {
+    setBubble(t("app.drop_main"));
+  }
+}
+
+function setMascotState(key, idx = null, warningKey = "") {
+  const dictPath = MASCOT_QUOTE_PATHS[key];
+  let chosenIdx = 0;
+  if (dictPath) {
+    const pool = t(dictPath, []);
+    if (Array.isArray(pool) && pool.length > 0) {
+      chosenIdx = (typeof idx === "number" && idx >= 0) ? (idx % pool.length) : Math.floor(Math.random() * pool.length);
+    }
+  }
+  state.currentMascotState = { key, idx: chosenIdx, warningKey };
+  renderMascotQuote();
+}
+
+function formatRenderStageText(st) {
+  if (!st || !st.stage) return "";
+  if (st.stage === "slice") return t("app.render_stage_slice");
+  if (st.stage === "chunk") {
+    return t("app.render_stage_chunk_fmt")
+      .replace("{cur}", String(st.current || 1))
+      .replace("{total}", String(st.total || 1));
+  }
+  if (st.stage === "mux") return t("app.render_stage_mux");
+  return "";
+}
+
 // ============================================================================
-// Preview Stop & Temp Cleanup Lifecycle
+// Generation-Token Guarded Preview Lifecycle & Media Handle Unloading (Step 4)
 // ============================================================================
+
+function bumpClientPreviewGen() {
+  state.previewGen += 1;
+  return state.previewGen;
+}
+
+function unloadMediaElement(el) {
+  if (!el) return;
+  try {
+    el.pause();
+    el.removeAttribute("src");
+    el.load();
+  } catch (_) {}
+}
 
 function getBottomPreviewIdleLabel() {
   return state.uiMode === "pro" ? t("app.preview_combo_3s") : t("app.preview_btn_short");
 }
 
-function syncBottomPreviewBtn() {
-  const btn = $("btnNormalPreview3s");
-  if (!btn) return;
-  const active = (state.isAudioPreviewPlaying && state.audioPreviewOrigin === "dock") || state.isNormalPopoverOpen;
-  btn.textContent = active ? t("app.stop_btn_short") : getBottomPreviewIdleLabel();
-  btn.classList.toggle("active-playing", active);
+function syncPreviewButtonsUi() {
+  const labBusy = (state.isAudioPreviewLoading || state.isAudioPreviewPlaying) && state.audioPreviewOrigin === "lab";
+  const btnLab = $("btnPreview3s");
+  if (btnLab) {
+    btnLab.textContent = labBusy ? t("app.stop_btn_short") : t("app.preview_btn_full");
+    btnLab.classList.toggle("active-playing", labBusy);
+  }
+
+  const shredBusy = state.isShredPreviewLoading || state.isShredDynamicPlaying;
+  const btnShred = $("btnShredPreview3s");
+  if (btnShred) {
+    btnShred.textContent = shredBusy ? t("app.stop_btn_short") : t("app.preview_btn_full");
+    btnShred.classList.toggle("active-playing", shredBusy);
+  }
+
+  const dockBusy =
+    ((state.isAudioPreviewLoading || state.isAudioPreviewPlaying) && state.audioPreviewOrigin === "dock") ||
+    state.isComboPreviewLoading ||
+    state.isNormalPopoverOpen;
+  const btnDock = $("btnNormalPreview3s");
+  if (btnDock) {
+    btnDock.textContent = dockBusy ? t("app.stop_btn_short") : getBottomPreviewIdleLabel();
+    btnDock.classList.toggle("active-playing", dockBusy);
+  }
 }
 
-function stopAudioPreview() {
-  const audioEl = $("previewAudioEl");
-  if (!audioEl.paused || state.isAudioPreviewPlaying) {
-    audioEl.pause();
-    audioEl.currentTime = 0;
-  }
+function stopAudioPreviewLocal() {
+  unloadMediaElement($("previewAudioEl"));
+  state.isAudioPreviewLoading = false;
   state.isAudioPreviewPlaying = false;
   state.audioPreviewOrigin = null;
-  $("btnPreview3s").textContent = t("app.preview_btn_full");
-  $("btnPreview3s").classList.remove("active-playing");
-  syncBottomPreviewBtn();
+  syncPreviewButtonsUi();
   drawOscilloscope(0);
 }
 
-async function stopShredDynamicPreview(cleanBackend = true) {
+function stopShredDynamicLocal() {
   const v1 = $("shredPreviewVideo");
   const v2 = $("shredOrigVideo");
-  v1.pause(); v1.removeAttribute("src"); v1.classList.add("hidden");
-  v2.pause(); v2.removeAttribute("src"); v2.classList.add("hidden");
+  unloadMediaElement(v1);
+  unloadMediaElement(v2);
+  v1.classList.add("hidden");
+  v2.classList.add("hidden");
   $("videoPreviewImg").classList.remove("hidden");
+  state.isShredPreviewLoading = false;
   state.isShredDynamicPlaying = false;
-  $("btnShredPreview3s").textContent = t("app.preview_btn_full");
-  $("btnShredPreview3s").classList.remove("active-playing");
-  if (cleanBackend && window.pywebview && window.pywebview.api) {
-    await window.pywebview.api.stop_dynamic_preview();
-  }
+  syncPreviewButtonsUi();
 }
 
-async function closeNormalPreviewModal() {
-  if (!state.isNormalPopoverOpen && $("normalPreviewModal").classList.contains("hidden")) return;
+function closeNormalPreviewLocal() {
+  state.isComboPreviewLoading = false;
   state.isNormalPopoverOpen = false;
   const pv = $("normalPreviewVideo");
-  pv.pause();
-  pv.removeAttribute("src");
+  unloadMediaElement(pv);
   pv.classList.add("hidden");
   $("normalPreviewModal").classList.add("hidden");
-  syncBottomPreviewBtn();
-  if (window.pywebview && window.pywebview.api) {
-    await window.pywebview.api.stop_dynamic_preview();
+  syncPreviewButtonsUi();
+}
+
+async function stopShredDynamicPreview(cleanBackend = true) {
+  bumpClientPreviewGen();
+  stopShredDynamicLocal();
+  if (cleanBackend && window.pywebview && window.pywebview.api) {
+    await window.pywebview.api.cancel_all_previews();
   }
 }
 
-async function stopAllPreviews() {
-  stopAudioPreview();
-  await stopShredDynamicPreview(false);
-  await closeNormalPreviewModal();
-  if (window.pywebview && window.pywebview.api) {
-    await window.pywebview.api.stop_dynamic_preview();
+async function closeNormalPreviewModal(cleanBackend = true) {
+  const wasOpen = state.isNormalPopoverOpen || state.isComboPreviewLoading || !$("normalPreviewModal").classList.contains("hidden");
+  if (!wasOpen) return;
+  bumpClientPreviewGen();
+  closeNormalPreviewLocal();
+  if (cleanBackend && window.pywebview && window.pywebview.api) {
+    await window.pywebview.api.cancel_all_previews();
+  }
+}
+
+async function stopAllPreviews(cleanBackend = true) {
+  bumpClientPreviewGen();
+  clearTimeout(videoDebounceTimer);
+  stopAudioPreviewLocal();
+  stopShredDynamicLocal();
+  closeNormalPreviewLocal();
+  if (cleanBackend && window.pywebview && window.pywebview.api) {
+    await window.pywebview.api.cancel_all_previews();
   }
 }
 
@@ -261,25 +426,22 @@ async function syncLayoutMode(resizeWindow = true) {
   $("btnGlobalNormal").classList.toggle("active", !isPro);
   $("btnGlobalPro").classList.toggle("active", isPro);
 
-  // Header title
+  // Step 3.1: Unified brand `CRUSTY LAB v2.1` across all 7 languages
+  document.title = "CRUSTY LAB v2.1";
+  $("brandTitleText").textContent = "CRUSTY LAB v2.1";
   if (isPro && state.activeDomain === "audio") {
-    $("brandTitleText").textContent = t("app.title_audio_pro");
-    $("brandVerText").textContent = "";
+    $("brandVerText").textContent = t("app.pro_sub_audio", "· AUDIO LAB");
   } else if (isPro && state.activeDomain === "video") {
-    $("brandTitleText").textContent = t("app.title_video_pro");
-    $("brandVerText").textContent = "";
+    $("brandVerText").textContent = t("app.pro_sub_video", "· VIDEO LAB");
   } else {
-    $("brandTitleText").textContent = t("app.title");
-    $("brandVerText").textContent = t("app.version");
+    $("brandVerText").textContent = "";
   }
 
-  // Domain panes
   $("paneAudio").classList.toggle("hidden", state.activeDomain !== "audio");
   $("paneVideo").classList.toggle("hidden", state.activeDomain !== "video");
   $("tabDomainAudio").classList.toggle("active", state.activeDomain === "audio");
   $("tabDomainVideo").classList.toggle("active", state.activeDomain === "video");
 
-  // Sub-views driven strictly by global `uiMode`!
   $("viewAudioPresets").classList.toggle("hidden", isPro);
   $("viewAudioLab").classList.toggle("hidden", !isPro);
   $("audioSubmodeChip").textContent = isPro ? t("app.mode_audio_lab") : t("app.mode_presets");
@@ -292,11 +454,13 @@ async function syncLayoutMode(resizeWindow = true) {
   const isPureAudio = Boolean(state.currentFile && state.currentFile.kind === "audio");
   $("pureAudioVeil").classList.toggle("hidden", !isPureAudio);
   if (state.activeDomain === "video" && isPureAudio) {
-    setBubble(t("app.audio_tab_pure_notice"));
+    setMascotState("pure_audio_notice");
+  } else if (state.currentMascotState && state.currentMascotState.key === "pure_audio_notice") {
+    setMascotState(state.currentFile ? (state.currentFile.kind === "audio" ? "loaded_audio" : "loaded_video") : "idle");
   }
 
   refreshBuffsAndMeter();
-  syncBottomPreviewBtn();
+  syncPreviewButtonsUi();
 
   if (resizeWindow && window.pywebview && window.pywebview.api) {
     await window.pywebview.api.set_window_expanded(isPro);
@@ -310,13 +474,14 @@ async function syncLayoutMode(resizeWindow = true) {
 }
 
 // ============================================================================
-// Reusable Hardware Slider Builder (Drag + Input Clamp + Wheel + DblClick + Throttled SFX)
+// Reusable Hardware Slider Builder (100% Free Drag, Never Locked in Frontend!)
 // ============================================================================
 
 const sliderRegistry = [];
 
 function buildSliderGroup(containerId, specs, targetObj, onChange) {
   const host = $(containerId);
+  if (!host) return;
   host.innerHTML = "";
 
   specs.forEach((sp) => {
@@ -367,6 +532,7 @@ function buildSliderGroup(containerId, specs, targetObj, onChange) {
     const range = document.createElement("input");
     range.type = "range";
     range.className = "hw-range";
+    range.dataset.paramKey = sp.key;
     range.min = String(sp.min);
     range.max = String(sp.max);
     range.step = String(sp.step);
@@ -407,7 +573,6 @@ function buildSliderGroup(containerId, specs, targetObj, onChange) {
     };
 
     box.value = formatVal(targetObj[sp.key]);
-
     range.addEventListener("input", () => commitVal(range.value, true, true));
 
     box.addEventListener("focus", () => box.select());
@@ -457,7 +622,7 @@ function syncAllSliders() {
 function initAllSliders() {
   sliderRegistry.length = 0;
 
-  // Audio Lab Primary (4 Core Sliders — Zero Scroll on First Screen!)
+  // Audio Lab Primary (4 Core Sliders)
   buildSliderGroup(
     "audioPrimarySliders",
     [
@@ -470,11 +635,12 @@ function initAllSliders() {
     onAudioLabUserEdit
   );
 
-  // Audio Lab Advanced (Default Collapsed)
+  // Audio Lab Advanced (7 Controls including Lowpass 250 ~ 20000 Hz, Default Collapsed)
   buildSliderGroup(
     "audioAdvSliders",
     [
       { key: "treble", labelKey: "audio_params.treble", min: -30, max: 35, step: 1, def: 0, decimals: 0, unit: " dB", signed: true },
+      { key: "lowpass", labelKey: "audio_params.lowpass", min: 250, max: 20000, step: 50, def: 20000, decimals: 0, unit: " Hz", signed: false },
       { key: "crush", labelKey: "audio_params.crush", min: 0, max: 100, step: 2, def: 0, decimals: 0, unit: "%", signed: false },
       { key: "echo", labelKey: "audio_params.echo", min: 0, max: 1000, step: 20, def: 0, decimals: 0, unit: " ms", signed: false },
       { key: "tremolo", labelKey: "audio_params.tremolo", min: 0, max: 40, step: 1, def: 0, decimals: 0, unit: " Hz", signed: false },
@@ -485,58 +651,48 @@ function initAllSliders() {
     onAudioLabUserEdit
   );
 
-  // Video Normal Quick Ruin (3 Sliders)
-  buildSliderGroup(
-    "videoQuickSliders",
-    [
-      { key: "deep_fry", labelKey: "video_params.deep_fry", min: 0, max: 100, step: 2, def: 0, decimals: 0, unit: "%", signed: false },
-      { key: "blur", labelKey: "video_params.blur", min: 0, max: 100, step: 2, def: 0, decimals: 0, unit: "%", signed: false },
-      { key: "pixelate", labelKey: "video_params.pixelate", min: 0, max: 100, step: 2, def: 0, decimals: 0, unit: "%", signed: false }
-    ],
-    state.quickRuin,
-    onQuickRuinUserEdit
-  );
-
-  // Video Pro Shredder Primary (4 Core Sliders synced 1:1 with Quick Ruin + FPS Drop — Zero Scroll on First Screen!)
+  // Video Pro Shredder Primary (Step 6.2: 4 Core Physical Sliders)
   buildSliderGroup(
     "videoPrimarySliders",
     [
-      { key: "deep_fry", labelKey: "video_params.deep_fry", min: 0, max: 100, step: 2, def: 0, decimals: 0, unit: "%", signed: false },
-      { key: "blur", labelKey: "video_params.blur", min: 0, max: 100, step: 2, def: 0, decimals: 0, unit: "%", signed: false },
+      { key: "saturation", labelKey: "video_params.saturation", min: -100, max: 100, step: 2, def: 0, decimals: 0, unit: "%", signed: true },
+      { key: "contrast_burn", labelKey: "video_params.contrast_burn", min: 0, max: 100, step: 2, def: 0, decimals: 0, unit: "%", signed: false },
       { key: "pixelate", labelKey: "video_params.pixelate", min: 0, max: 100, step: 2, def: 0, decimals: 0, unit: "%", signed: false },
       { key: "fps_drop", labelKey: "video_params.fps_drop", min: 0, max: 100, step: 2, def: 0, decimals: 0, unit: "%", signed: false }
     ],
-    state.shredder,
-    onShredderUserEdit
+    state.videoParams,
+    onVideoSliderUserEdit
   );
 
-  // Video Pro Shredder Advanced (Default Collapsed)
+  // Video Pro Shredder Advanced (Step 6.2: 6 Advanced Controls inside Collapsible Drawer)
   buildSliderGroup(
     "videoAdvSliders",
     [
-      { key: "bitrate", labelKey: "video_params.bitrate", min: 0, max: 100, step: 2, def: 0, decimals: 0, unit: "%", signed: false },
-      { key: "stretch", labelKey: "video_params.stretch", min: 0, max: 100, step: 2, def: 0, decimals: 0, unit: "%", signed: false },
-      { key: "hue", labelKey: "video_params.hue", min: 0, max: 360, step: 5, def: 0, decimals: 0, unit: "°", signed: false },
-      { key: "glitch", labelKey: "video_params.glitch", min: 0, max: 100, step: 2, def: 0, decimals: 0, unit: "%", signed: false },
-      { key: "invert", labelKey: "video_params.invert", type: "bool" },
-      { key: "flip", labelKey: "video_params.flip", type: "bool" }
+      { key: "bitrate_starve", labelKey: "video_params.bitrate_starve", min: 0, max: 100, step: 2, def: 0, decimals: 0, unit: "%", signed: false },
+      { key: "blur", labelKey: "video_params.blur", min: 0, max: 100, step: 2, def: 0, decimals: 0, unit: "%", signed: false },
+      { key: "wide_stretch", labelKey: "video_params.wide_stretch", min: 0, max: 100, step: 2, def: 0, decimals: 0, unit: "%", signed: false },
+      { key: "alien_hue", labelKey: "video_params.alien_hue", min: 0, max: 100, step: 2, def: 0, decimals: 0, unit: "%", signed: false },
+      { key: "rgb_glitch", labelKey: "video_params.rgb_glitch", min: 0, max: 100, step: 2, def: 0, decimals: 0, unit: "%", signed: false },
+      { key: "cursed_invert", labelKey: "video_params.cursed_invert", type: "bool" }
     ],
-    state.shredder,
-    onShredderUserEdit
+    state.videoParams,
+    onVideoSliderUserEdit
   );
 }
 
 // ============================================================================
-// Single Source of Truth State Transitions & Localized Buff Capsules
+// State Predicates, Preset <-> Slider Bidirectional Sync (Step 2.3), & Badges
 // ============================================================================
 
 function isAudioLabDirty(a = state.audioLab) {
+  const lp = Number(a.lowpass === undefined || a.lowpass === null ? 20000 : a.lowpass);
   return (
     Math.abs(a.gain) > 0.01 ||
     Math.abs(a.bass) > 0.01 ||
     Math.abs(a.pitch - 1.0) > 0.005 ||
     Math.abs(a.speed - 1.0) > 0.005 ||
     Math.abs(a.treble) > 0.01 ||
+    lp < 19950 ||
     a.crush > 0.1 ||
     a.echo > 0.5 ||
     a.tremolo > 0.05 ||
@@ -545,64 +701,110 @@ function isAudioLabDirty(a = state.audioLab) {
   );
 }
 
-function isQuickRuinDirty(q = state.quickRuin) {
-  return q.deep_fry > 0.5 || q.blur > 0.5 || q.pixelate > 0.5;
+function countActiveAudioAll(a = state.audioLab) {
+  let n = 0;
+  if (Math.abs(a.gain) > 0.01) n++;
+  if (Math.abs(a.bass) > 0.01) n++;
+  if (Math.abs(a.pitch - 1.0) > 0.005) n++;
+  if (Math.abs(a.speed - 1.0) > 0.005) n++;
+  n += countActiveAudioAdvanced(a);
+  return n;
 }
 
-function hasProOnlyVideoParams(s = state.shredder) {
+function countActiveAudioAdvanced(a = state.audioLab) {
+  let n = 0;
+  const lp = Number(a.lowpass === undefined || a.lowpass === null ? 20000 : a.lowpass);
+  if (Math.abs(a.treble) > 0.01) n++;
+  if (lp < 19950) n++;
+  if (a.crush > 0.1) n++;
+  if (a.echo > 0.5) n++;
+  if (a.tremolo > 0.05) n++;
+  if (a.pan > 0.04) n++;
+  if (a.phase_flip) n++;
+  return n;
+}
+
+function countActiveVideoAll(v = state.videoParams) {
+  let n = 0;
+  if (Math.abs(v.saturation) > 0.5) n++;
+  if (v.contrast_burn > 0.5) n++;
+  if (v.pixelate > 0.5) n++;
+  if (v.fps_drop > 0.5) n++;
+  n += countActiveVideoAdvanced(v);
+  return n;
+}
+
+function isAnyVideoDirty(v = state.videoParams) {
   return (
-    s.fps_drop > 0.5 ||
-    s.bitrate > 0.5 ||
-    s.stretch > 0.5 ||
-    s.hue >= 1 ||
-    s.glitch > 0.5 ||
-    Boolean(s.invert) ||
-    Boolean(s.flip)
+    Math.abs(v.saturation) > 0.5 ||
+    v.contrast_burn > 0.5 ||
+    v.pixelate > 0.5 ||
+    v.fps_drop > 0.5 ||
+    v.bitrate_starve > 0.5 ||
+    v.blur > 0.5 ||
+    v.wide_stretch > 0.5 ||
+    v.alien_hue > 0.5 ||
+    v.rgb_glitch > 0.5 ||
+    Boolean(v.cursed_invert)
   );
 }
 
-function isShredderDirty(s = state.shredder) {
-  return (
-    s.deep_fry > 0.5 ||
-    s.blur > 0.5 ||
-    s.pixelate > 0.5 ||
-    s.resolution > 0.5 ||
-    hasProOnlyVideoParams(s)
-  );
+function countActiveVideoAdvanced(v = state.videoParams) {
+  let n = 0;
+  if (v.bitrate_starve > 0.5) n++;
+  if (v.blur > 0.5) n++;
+  if (v.wide_stretch > 0.5) n++;
+  if (v.alien_hue > 0.5) n++;
+  if (v.rgb_glitch > 0.5) n++;
+  if (v.cursed_invert) n++;
+  return n;
 }
 
-function isAnyVideoDirty() {
-  return isQuickRuinDirty() || isShredderDirty();
+function updateAdvancedDrawerBadges() {
+  const baseLabel = t("app.advanced_params");
+  const aCount = countActiveAudioAdvanced();
+  const vCount = countActiveVideoAdvanced();
+
+  $("lblAdvancedAudio").textContent = aCount > 0
+    ? t("app.advanced_active_fmt").replace("{label}", baseLabel).replace("{n}", String(aCount))
+    : baseLabel;
+  $("btnToggleAudioAdv").classList.toggle("has-active", aCount > 0);
+
+  $("lblAdvancedVideo").textContent = vCount > 0
+    ? t("app.advanced_active_fmt").replace("{label}", baseLabel).replace("{n}", String(vCount))
+    : baseLabel;
+  $("btnToggleVideoAdv").classList.toggle("has-active", vCount > 0);
 }
 
-function syncVideoSharedFromQuick() {
-  state.shredder.deep_fry = state.quickRuin.deep_fry;
-  state.shredder.blur = state.quickRuin.blur;
-  state.shredder.pixelate = state.quickRuin.pixelate;
-  state.shredder.resolution = state.quickRuin.pixelate;
+function resetVideoParamsToZero() {
+  Object.assign(state.videoParams, DEFAULT_VIDEO_PARAMS);
+  state.activeVideoPreset = null;
+  state.activeVideoPresetKind = null;
+  state.selectedCustomVideoId = null;
 }
 
-function syncVideoSharedFromShredder() {
-  state.shredder.resolution = state.shredder.pixelate;
-  state.quickRuin.deep_fry = state.shredder.deep_fry;
-  state.quickRuin.blur = state.shredder.blur;
-  state.quickRuin.pixelate = state.shredder.pixelate;
-}
-
-function recomputeVideoSource(preferMode = null) {
-  if (!isAnyVideoDirty()) {
-    state.videoSource = "none";
-  } else if (hasProOnlyVideoParams() || preferMode === "shredder") {
-    state.videoSource = "shredder";
-  } else {
-    state.videoSource = "quick";
+function applyBuiltinVideoPreset(presetId) {
+  const vp = state.videoPresets.find((x) => x.id === presetId);
+  if (!vp) return;
+  if (state.isShredDynamicPlaying || state.isShredPreviewLoading) {
+    stopShredDynamicPreview(true);
+  }
+  Object.assign(state.videoParams, DEFAULT_VIDEO_PARAMS, upgradeLegacyVideoParams(vp.params));
+  state.activeVideoPreset = vp.id;
+  state.activeVideoPresetKind = "builtin";
+  state.selectedCustomVideoId = null;
+  syncAllSliders();
+  renderVideoPresetsAndVault();
+  refreshBuffsAndMeter();
+  if (state.uiMode === "pro" && state.activeDomain === "video") {
+    scheduleVideoFramePreview(true);
   }
 }
 
-// Editing any Audio Lab slider seamlessly claims audioSource = 'lab' (preventing stale Normal preset desync!)
 function onAudioLabUserEdit() {
-  if (state.isAudioPreviewPlaying) {
-    stopAudioPreview();
+  if (state.isAudioPreviewPlaying || state.isAudioPreviewLoading) {
+    stopAudioPreviewLocal();
+    if (window.pywebview && window.pywebview.api) window.pywebview.api.cancel_all_previews();
   }
   state.selectedPresetId = null;
   state.selectedCustomAudioId = null;
@@ -612,33 +814,22 @@ function onAudioLabUserEdit() {
   refreshBuffsAndMeter();
 }
 
-function onQuickRuinUserEdit() {
-  if (state.isShredDynamicPlaying) {
+// Step 2.3: Manual drag/toggle in Pro Video clears `activeVideoPreset` -> expands individual parameter capsules!
+function onVideoSliderUserEdit() {
+  if (state.isShredDynamicPlaying || state.isShredPreviewLoading) {
     stopShredDynamicPreview(true);
   }
+  state.activeVideoPreset = null;
+  state.activeVideoPresetKind = null;
   state.selectedCustomVideoId = null;
-  syncVideoSharedFromQuick();
-  recomputeVideoSource("quick");
-  syncAllSliders();
-  renderVaultList("video");
-  refreshBuffsAndMeter();
-  if (state.uiMode === "pro" && state.activeDomain === "video") {
-    scheduleVideoFramePreview(false);
-  }
-}
-
-function onShredderUserEdit() {
-  if (state.isShredDynamicPlaying) {
-    stopShredDynamicPreview(true);
-  }
-  state.selectedCustomVideoId = null;
-  syncVideoSharedFromShredder();
-  recomputeVideoSource("shredder");
-  syncAllSliders();
-  renderVaultList("video");
+  renderVideoPresetsAndVault();
   refreshBuffsAndMeter();
   scheduleVideoFramePreview(false);
 }
+
+// ============================================================================
+// Symmetric Audio & Video Preset Grids + Custom Recipe Vaults
+// ============================================================================
 
 function renderAudioPresetsAndVault() {
   document.querySelectorAll("#audioCatTabs .subcat-btn").forEach((b) => {
@@ -681,8 +872,49 @@ function renderAudioPresetsAndVault() {
   }
 }
 
+function renderVideoPresetsAndVault() {
+  document.querySelectorAll("#videoCatTabs .subcat-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.vcat === state.activeVideoCat);
+  });
+
+  const isVault = state.activeVideoCat === "myruin";
+  $("videoPresetGrid").classList.toggle("hidden", isVault);
+  $("videoVaultPanel").classList.toggle("hidden", !isVault);
+
+  if (!isVault) {
+    const grid = $("videoPresetGrid");
+    grid.innerHTML = "";
+    state.videoPresets.forEach((vp) => {
+      const isArmed = state.activeVideoPresetKind === "builtin" && state.activeVideoPreset === vp.id;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.dataset.vpreset = vp.id;
+      btn.className = "preset-keycap" + (isArmed ? " selected" : "");
+      btn.textContent = t(`quick_presets.${vp.id}`, vp.id);
+      btn.addEventListener("click", () => {
+        playClickSfx();
+        if (isArmed) {
+          resetVideoParamsToZero();
+          syncAllSliders();
+          renderVideoPresetsAndVault();
+          refreshBuffsAndMeter();
+          if (state.uiMode === "pro" && state.activeDomain === "video") {
+            scheduleVideoFramePreview(true);
+          }
+        } else {
+          applyBuiltinVideoPreset(vp.id);
+        }
+      });
+      grid.appendChild(btn);
+    });
+  } else {
+    renderVaultList("video");
+  }
+}
+
 function renderVaultList(kind) {
   const host = kind === "audio" ? $("audioVaultList") : $("videoVaultList");
+  if (!host) return;
   host.innerHTML = "";
   const list = (state.recipes && state.recipes[kind]) || [];
 
@@ -704,7 +936,7 @@ function renderVaultList(kind) {
     const item = document.createElement("div");
     const isSel = kind === "audio"
       ? (state.audioSource === "custom" && state.selectedCustomAudioId === rec.id)
-      : state.selectedCustomVideoId === rec.id;
+      : (state.activeVideoPresetKind === "custom" && state.selectedCustomVideoId === rec.id);
     item.className = "vault-item" + (isSel ? " selected" : "");
 
     const nameEl = document.createElement("span");
@@ -724,26 +956,18 @@ function renderVaultList(kind) {
           state.audioSource = "custom";
         }
         syncAllSliders();
-        renderVaultList("audio");
+        renderAudioPresetsAndVault();
       } else {
         if (isSel) {
-          state.selectedCustomVideoId = null;
-          state.videoSource = "none";
-          Object.assign(state.quickRuin, state.defaults.quick_ruin);
-          Object.assign(state.shredder, state.defaults.shredder);
+          resetVideoParamsToZero();
         } else {
           state.selectedCustomVideoId = rec.id;
-          const p = rec.params || {};
-          const mergedPix = p.pixelate !== undefined ? Number(p.pixelate) : Number(p.resolution || 0);
-          Object.assign(state.shredder, state.defaults.shredder, p, {
-            pixelate: mergedPix,
-            resolution: mergedPix
-          });
-          syncVideoSharedFromShredder();
-          recomputeVideoSource(p._vmode === "quick" ? "quick" : "shredder");
+          state.activeVideoPreset = rec.name;
+          state.activeVideoPresetKind = "custom";
+          Object.assign(state.videoParams, DEFAULT_VIDEO_PARAMS, upgradeLegacyVideoParams(rec.params));
         }
         syncAllSliders();
-        renderVaultList("video");
+        renderVideoPresetsAndVault();
         if (state.uiMode === "pro" && state.activeDomain === "video") {
           scheduleVideoFramePreview(true);
         }
@@ -779,8 +1003,12 @@ function renderVaultList(kind) {
           state.selectedCustomAudioId = null;
           if (state.audioSource === "custom") state.audioSource = "none";
         }
-        if (state.selectedCustomVideoId === rec.id) state.selectedCustomVideoId = null;
-        renderVaultList(kind);
+        if (state.selectedCustomVideoId === rec.id) {
+          resetVideoParamsToZero();
+          syncAllSliders();
+        }
+        renderAudioPresetsAndVault();
+        renderVideoPresetsAndVault();
         refreshBuffsAndMeter();
       }
     });
@@ -793,20 +1021,27 @@ function renderVaultList(kind) {
   });
 }
 
+// ============================================================================
+// Active Buff Capsules (Preset Mode vs Expanded Custom Params) & Meter
+// ============================================================================
+
 function collectActiveBuffs() {
   const buffs = [];
   let score = 0;
   let hasAudioBuff = false;
   let hasVideoBuff = false;
 
-  // 1. Single-Source Audio Buff
+  // 1. Audio Buff
   if (state.audioSource === "lab" && isAudioLabDirty()) {
     hasAudioBuff = true;
     const g = Math.max(0, state.audioLab.gain);
     const b = Math.max(0, state.audioLab.bass);
+    const aCount = Math.max(1, countActiveAudioAll(state.audioLab));
     score += g * 1.1 + b * 0.8 + state.audioLab.crush * 0.45 + (state.audioLab.phase_flip ? 18 : 12);
+    if (Math.abs(state.audioLab.speed - 1.0) > 0.005) hasVideoBuff = true;
+    const aSummary = t("app.buff_audio_lab_fmt", `${t("app.mode_audio_lab")} ({n})`).replace("{n}", String(aCount));
     buffs.push({
-      label: `🔊 ${t("app.mode_audio_lab")}`,
+      label: `🔊 ${aSummary}`,
       remove: () => {
         Object.assign(state.audioLab, state.defaults.audio_lab);
         state.audioSource = "none";
@@ -850,7 +1085,7 @@ function collectActiveBuffs() {
   if (state.reverseAudio) {
     hasAudioBuff = true;
     if (state.reverseVideoSync) hasVideoBuff = true;
-    score += 14;
+    score += 16;
     const revLbl = state.reverseVideoSync ? t("app.buff_reverse_av") : t("app.buff_reverse_audio");
     buffs.push({
       label: `🔄 ${revLbl}`,
@@ -861,68 +1096,65 @@ function collectActiveBuffs() {
     });
   }
 
-  // 2. Unified Single-Source Video Buffs (100% synced between Normal Quick Ruin & Pro Shredder!)
+  // 2. Video Buffs (100% visible across BOTH Normal & Pro Mode — zero ghost buffs!)
   const isPureAudio = Boolean(state.currentFile && state.currentFile.kind === "audio");
-  if (!isPureAudio && state.videoSource !== "none" && isAnyVideoDirty()) {
-    const s = state.shredder;
-    const clearOneVideoParam = (k, isBool = false) => {
-      if (state.isShredDynamicPlaying) {
-        stopShredDynamicPreview(true);
-      }
-      if (isBool) {
-        s[k] = false;
-      } else {
-        s[k] = 0;
-        if (k === "pixelate") s.resolution = 0;
-        if (k === "deep_fry" || k === "blur" || k === "pixelate") {
-          state.quickRuin[k] = 0;
-        }
-      }
-      state.selectedCustomVideoId = null;
-      recomputeVideoSource();
-      syncAllSliders();
-      renderVaultList("video");
-      scheduleVideoFramePreview(true);
-    };
+  if (!isPureAudio && isAnyVideoDirty()) {
+    const v = state.videoParams;
+    hasVideoBuff = true;
 
-    ["deep_fry", "blur", "pixelate", "fps_drop", "bitrate", "stretch", "glitch"].forEach((k) => {
-      const val = Number(s[k] || 0);
-      if (val > 0.5) {
-        hasVideoBuff = true;
-        score += val * 0.32;
-        const locName = t(`video_short.${k}`, k);
-        buffs.push({
-          label: `📺 ${locName} ${Math.round(val)}%`,
-          remove: () => clearOneVideoParam(k, false)
-        });
-      }
-    });
-
-    if (s.hue >= 1) {
-      hasVideoBuff = true;
-      score += 12;
+    if (state.activeVideoPreset && state.activeVideoPresetKind === "builtin") {
+      const vp = state.videoPresets.find((x) => x.id === state.activeVideoPreset);
+      score += vp ? vp.danger : 40;
+      const pName = t(`quick_presets.${state.activeVideoPreset}`, state.activeVideoPreset);
       buffs.push({
-        label: `📺 ${t("video_short.hue")} ${Math.round(s.hue)}°`,
-        remove: () => clearOneVideoParam("hue", false)
+        label: `📺 ${t("app.buff_video_preset_fmt").replace("{name}", pName)}`,
+        remove: () => {
+          if (state.isShredDynamicPlaying || state.isShredPreviewLoading) stopShredDynamicPreview(true);
+          resetVideoParamsToZero();
+          syncAllSliders();
+          renderVideoPresetsAndVault();
+          scheduleVideoFramePreview(true);
+        }
+      });
+    } else if (state.activeVideoPreset && state.activeVideoPresetKind === "custom") {
+      score += 52;
+      buffs.push({
+        label: `🧪 ${t("app.buff_custom_recipe_fmt").replace("{name}", state.activeVideoPreset)}`,
+        remove: () => {
+          if (state.isShredDynamicPlaying || state.isShredPreviewLoading) stopShredDynamicPreview(true);
+          resetVideoParamsToZero();
+          syncAllSliders();
+          renderVideoPresetsAndVault();
+          scheduleVideoFramePreview(true);
+        }
+      });
+    } else {
+      // Step 4.1: Symmetric single localized summary capsule (never dump raw English parameter keys into footer!)
+      const vActiveCount = Math.max(1, countActiveVideoAll(v));
+      score +=
+        Math.abs(v.saturation) * 0.25 +
+        (v.contrast_burn + v.pixelate + v.fps_drop + v.bitrate_starve + v.blur + v.wide_stretch + v.alien_hue + v.rgb_glitch) * 0.28 +
+        (v.cursed_invert ? 14 : 0);
+      const vSummary = t("app.buff_video_lab_fmt", "VIDEO LAB ({n})").replace("{n}", String(vActiveCount));
+      buffs.push({
+        label: `📺 ${vSummary}`,
+        remove: () => {
+          if (state.isShredDynamicPlaying || state.isShredPreviewLoading) stopShredDynamicPreview(true);
+          resetVideoParamsToZero();
+          syncAllSliders();
+          renderVideoPresetsAndVault();
+          scheduleVideoFramePreview(true);
+        }
       });
     }
-
-    ["invert", "flip"].forEach((bk) => {
-      if (s[bk]) {
-        hasVideoBuff = true;
-        score += 12;
-        buffs.push({
-          label: `📺 ${t(`video_short.${bk}`)}`,
-          remove: () => clearOneVideoParam(bk, true)
-        });
-      }
-    });
   }
 
   return { buffs, score, hasAudioBuff, hasVideoBuff };
 }
 
 function refreshBuffsAndMeter() {
+  updateAdvancedDrawerBadges();
+
   const { buffs, score } = collectActiveBuffs();
   const host = $("buffCapsules");
   host.innerHTML = "";
@@ -976,7 +1208,7 @@ function refreshBuffsAndMeter() {
 }
 
 // ============================================================================
-// Audio Lab Oscilloscope & 3s Previews (Normal Mode + Audio Lab + Shredder Dynamic 3s)
+// Audio Lab Oscilloscope & All 3 Abortable Previews (`previewGen` Guarded)
 // ============================================================================
 
 function drawOscilloscope(animPhase = 0) {
@@ -1008,6 +1240,20 @@ function drawOscilloscope(animPhase = 0) {
   ctx.stroke();
 
   const a = state.audioLab;
+  const isEmptyIdle = !state.currentFile && !state.isAudioPreviewPlaying && !isAudioLabDirty(a) && (!state.scopePeaks || state.scopePeaks.length === 0);
+  state.scopeIsEmptyBaseline = isEmptyIdle;
+
+  if (isEmptyIdle) {
+    // Step 4.3: Clean static horizontal baseline in empty state (zero leftover waveform curve from previous file!)
+    ctx.strokeStyle = "rgba(244, 245, 247, 0.45)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(0, midY);
+    ctx.lineTo(W, midY);
+    ctx.stroke();
+    return;
+  }
+
   const gainDrive = Math.pow(10, (a.gain + Math.max(0, a.bass) * 0.45) / 36);
   const crushSteps = a.crush > 2 ? Math.max(3, Math.round(18 - a.crush * 0.15)) : 0;
 
@@ -1058,59 +1304,65 @@ function startScopeLoop() {
   scopeRaf = requestAnimationFrame(step);
 }
 
+// 1. Audio-Only 3s WAV Preview (Click-to-Cancel during generation OR playback!)
 async function toggleAudioOnlyPreview3s(fromDockBtn = false) {
   const targetOrigin = fromDockBtn ? "dock" : "lab";
-  if (state.isAudioPreviewPlaying && state.audioPreviewOrigin === targetOrigin) {
-    stopAudioPreview();
+  if ((state.isAudioPreviewLoading || state.isAudioPreviewPlaying) && state.audioPreviewOrigin === targetOrigin) {
+    playClickSfx();
+    await stopAllPreviews(true);
     return;
   }
-  stopAudioPreview();
 
   playClickSfx();
-  const btn = fromDockBtn ? $("btnNormalPreview3s") : $("btnPreview3s");
-  btn.disabled = true;
+  await stopAllPreviews(false);
+  const myGen = bumpClientPreviewGen();
+  state.isAudioPreviewLoading = true;
+  state.audioPreviewOrigin = targetOrigin;
+  syncPreviewButtonsUi();
+
   try {
     const res = await window.pywebview.api.preview_audio_3s(buildJobPayload());
-    if (res && res.ok) {
-      state.scopePeaks = res.peaks || [];
-      const audioEl = $("previewAudioEl");
-      audioEl.src = res.url;
-      audioEl.volume = state.previewVolume; // Strictly 40% default local safe volume
-      state.isAudioPreviewPlaying = true;
-      state.audioPreviewOrigin = targetOrigin;
-      if (fromDockBtn) {
-        syncBottomPreviewBtn();
-      } else {
-        btn.textContent = t("app.stop_btn_short");
-        btn.classList.add("active-playing");
-        startScopeLoop();
-      }
-      await audioEl.play();
+    if (myGen !== state.previewGen || !res || res.stale || res.cancelled) {
+      return;
     }
+    state.isAudioPreviewLoading = false;
+    if (res.timed_out) {
+      stopAudioPreviewLocal();
+      showToast(t("warnings.preview_timeout"));
+      return;
+    }
+    if (!res.ok) {
+      stopAudioPreviewLocal();
+      if (res.error) showToast(res.error);
+      return;
+    }
+
+    state.scopePeaks = res.peaks || [];
+    const audioEl = $("previewAudioEl");
+    audioEl.src = res.url;
+    audioEl.volume = state.previewVolume;
+    state.isAudioPreviewPlaying = true;
+    state.audioPreviewOrigin = targetOrigin;
+    syncPreviewButtonsUi();
+    if (!fromDockBtn) startScopeLoop();
+    await audioEl.play().catch(() => {});
   } catch (_) {
-    stopAudioPreview();
-  } finally {
-    btn.disabled = false;
+    if (myGen === state.previewGen) stopAudioPreviewLocal();
   }
 }
 
-$("previewAudioEl").addEventListener("ended", () => stopAudioPreview());
+$("previewAudioEl").addEventListener("ended", () => stopAudioPreviewLocal());
 
-// Bottom Dock 3s Preview Button (Normal `▶ 3s` & Pro `▶ COMBO PREVIEW 3s` -> 40% Safe Loudness!)
+// 2. Bottom Dock 3s Preview (Normal `▶ 3s` & Pro `▶ COMBO PREVIEW 3s` — Click-to-Cancel!)
 async function handleNormalPreview3sClick() {
-  if (state.isAudioPreviewPlaying && state.audioPreviewOrigin === "dock") {
-    stopAudioPreview();
+  const dockActive =
+    ((state.isAudioPreviewLoading || state.isAudioPreviewPlaying) && state.audioPreviewOrigin === "dock") ||
+    state.isComboPreviewLoading ||
+    state.isNormalPopoverOpen;
+  if (dockActive) {
+    playClickSfx();
+    await stopAllPreviews(true);
     return;
-  }
-  if (state.isNormalPopoverOpen) {
-    await closeNormalPreviewModal();
-    return;
-  }
-
-  // Stop any separate lab audio or shredder muted loop first
-  stopAudioPreview();
-  if (state.isShredDynamicPlaying) {
-    await stopShredDynamicPreview(true);
   }
 
   const { buffs, hasVideoBuff } = collectActiveBuffs();
@@ -1118,90 +1370,112 @@ async function handleNormalPreview3sClick() {
 
   if (!buffs.length && !state.currentFile) {
     playClickSfx();
-    setBubble(t("warnings.no_effect_selected"));
+    setMascotState("i18n_key", 0, "warnings.no_effect_selected");
     showToast(t("warnings.no_effect_selected"));
     return;
   }
 
-  // Pure audio always plays real audio; in Normal Mode audio-only buff plays in-place audio;
-  // in Pro Mode (when not pure audio), ALWAYS open the 3s combined A+V popover so user sees + hears everything together!
   if (isPureAudio || (state.uiMode === "normal" && !hasVideoBuff)) {
     await toggleAudioOnlyPreview3s(true);
     return;
   }
 
   playClickSfx();
-  const isPortrait = Boolean(
-    state.currentFile &&
-    state.currentFile.has_video &&
-    Number(state.currentFile.height) > Number(state.currentFile.width)
-  );
+  await stopAllPreviews(false);
+  const myGen = bumpClientPreviewGen();
+
+  const dispW = state.currentFile ? Number(state.currentFile.display_width || state.currentFile.width || 640) : 640;
+  const dispH = state.currentFile ? Number(state.currentFile.display_height || state.currentFile.height || 360) : 360;
+  const isPortrait = Boolean(state.currentFile && state.currentFile.has_video && dispH > dispW);
   $("previewPopoverCard").classList.toggle("is-portrait", isPortrait);
 
+  state.isComboPreviewLoading = true;
   state.isNormalPopoverOpen = true;
   $("normalPreviewLoading").classList.remove("hidden");
   $("normalPreviewVideo").classList.add("hidden");
   $("normalPreviewModal").classList.remove("hidden");
-  syncBottomPreviewBtn();
+  syncPreviewButtonsUi();
 
-  const res = await window.pywebview.api.preview_dynamic_3s(buildJobPayload(), true);
-  if (!state.isNormalPopoverOpen) return;
-  if (res && res.ok) {
+  try {
+    const res = await window.pywebview.api.preview_dynamic_3s(buildJobPayload(), true);
+    if (myGen !== state.previewGen || !state.isNormalPopoverOpen || !res || res.stale || res.cancelled) {
+      return;
+    }
+    state.isComboPreviewLoading = false;
+    if (res.timed_out) {
+      closeNormalPreviewLocal();
+      showToast(t("warnings.preview_timeout"));
+      return;
+    }
+    if (!res.ok) {
+      closeNormalPreviewLocal();
+      if (res.error) showToast(res.error);
+      return;
+    }
+
     const pv = $("normalPreviewVideo");
     pv.src = res.url;
-    pv.volume = state.previewVolume; // 40% safe loudness
+    pv.volume = state.previewVolume;
     $("normalPreviewLoading").classList.add("hidden");
     pv.classList.remove("hidden");
-    pv.play().catch(() => {});
-  } else if (!res || !res.cancelled) {
-    await closeNormalPreviewModal();
+    syncPreviewButtonsUi();
+    await pv.play().catch(() => {});
+  } catch (_) {
+    if (myGen === state.previewGen) closeNormalPreviewLocal();
   }
 }
 
-// Shredder Pro `▶ PREVIEW 3s` Muted Dynamic Loop inside 16:9 CRT + Hold-Original Motion Sync!
+// 3. Shredder Pro `▶ PREVIEW 3s` Muted Dynamic Loop (Click-to-Cancel during generation OR playback!)
 async function toggleShredDynamicPreview3s() {
-  if (state.isShredDynamicPlaying) {
+  if (state.isShredPreviewLoading || state.isShredDynamicPlaying) {
     playClickSfx();
     await stopShredDynamicPreview(true);
     return;
   }
 
   playClickSfx();
-  const btn = $("btnShredPreview3s");
-  btn.disabled = true;
-  btn.textContent = "⏳ ...";
-
-  // Ensure video_source reflects shredder preview even if sliders are at 0
-  const payload = buildJobPayload();
-  payload.video_source = "shredder";
+  await stopAllPreviews(false);
+  const myGen = bumpClientPreviewGen();
+  state.isShredPreviewLoading = true;
+  syncPreviewButtonsUi();
 
   try {
-    const res = await window.pywebview.api.preview_dynamic_3s(payload, false);
-    if (res && res.ok) {
-      state.isShredDynamicPlaying = true;
-      btn.textContent = t("app.stop_btn_short");
-      btn.classList.add("active-playing");
-
-      const vShred = $("shredPreviewVideo");
-      const vOrig = $("shredOrigVideo");
-      vShred.src = res.url;
-      vOrig.src = res.orig_video_url;
-
-      const revealOnceReady = () => {
-        if (!state.isShredDynamicPlaying) return;
-        $("videoPreviewImg").classList.add("hidden");
-        vShred.classList.toggle("hidden", state.holdingOriginal);
-        vOrig.classList.toggle("hidden", !state.holdingOriginal);
-      };
-      vShred.addEventListener("loadeddata", revealOnceReady, { once: true });
-
-      await Promise.all([vShred.play().catch(() => {}), vOrig.play().catch(() => {})]);
-      if (vShred.readyState >= 2) revealOnceReady();
-    } else {
-      btn.textContent = t("app.preview_btn_full");
+    const res = await window.pywebview.api.preview_dynamic_3s(buildJobPayload(), false);
+    if (myGen !== state.previewGen || !res || res.stale || res.cancelled) {
+      return;
     }
-  } finally {
-    btn.disabled = false;
+    state.isShredPreviewLoading = false;
+    if (res.timed_out) {
+      stopShredDynamicLocal();
+      showToast(t("warnings.preview_timeout"));
+      return;
+    }
+    if (!res.ok) {
+      stopShredDynamicLocal();
+      if (res.error) showToast(res.error);
+      return;
+    }
+
+    state.isShredDynamicPlaying = true;
+    syncPreviewButtonsUi();
+
+    const vShred = $("shredPreviewVideo");
+    const vOrig = $("shredOrigVideo");
+    vShred.src = res.url;
+    vOrig.src = res.orig_video_url;
+
+    const revealOnceReady = () => {
+      if (!state.isShredDynamicPlaying || myGen !== state.previewGen) return;
+      $("videoPreviewImg").classList.add("hidden");
+      vShred.classList.toggle("hidden", state.holdingOriginal);
+      vOrig.classList.toggle("hidden", !state.holdingOriginal);
+    };
+    vShred.addEventListener("loadeddata", revealOnceReady, { once: true });
+
+    await Promise.all([vShred.play().catch(() => {}), vOrig.play().catch(() => {})]);
+    if (vShred.readyState >= 2) revealOnceReady();
+  } catch (_) {
+    if (myGen === state.previewGen) stopShredDynamicLocal();
   }
 }
 
@@ -1236,16 +1510,15 @@ function applyInstantVideoCssFilter() {
   }
 
   if (state._awaitingFrameRender) {
-    const s = state.shredder;
-    const tFry = s.deep_fry / 100;
-    const sat = 1 + 2.2 * tFry;
-    const con = 1 + 1.1 * tFry;
-    const blurPx = (s.blur / 100) * 3.8;
-    const inv = s.invert ? 1 : 0;
-    img.style.filter = `saturate(${sat.toFixed(2)}) contrast(${con.toFixed(2)}) blur(${blurPx.toFixed(1)}px) hue-rotate(${s.hue}deg) invert(${inv})`;
-    const sx = 1 + (s.stretch / 100) * 0.45;
-    const sy = s.flip ? -1 : 1;
-    img.style.transform = `scale(${sx.toFixed(2)}, ${sy})`;
+    const v = state.videoParams;
+    const sat = v.saturation >= 0 ? (1 + 1.85 * (v.saturation / 100)) : Math.max(0, 1 + v.saturation / 100);
+    const con = 1 + 1.25 * (v.contrast_burn / 100);
+    const blurPx = (v.blur / 100) * 3.8;
+    const hueDeg = (v.alien_hue / 100) * 300;
+    const inv = v.cursed_invert ? 1 : 0;
+    img.style.filter = `saturate(${sat.toFixed(2)}) contrast(${con.toFixed(2)}) blur(${blurPx.toFixed(1)}px) hue-rotate(${hueDeg.toFixed(0)}deg) invert(${inv})`;
+    const sx = 1 + (v.wide_stretch / 100) * 0.45;
+    img.style.transform = `scale(${sx.toFixed(2)}, 1)`;
   } else {
     img.style.filter = "none";
     img.style.transform = "none";
@@ -1258,12 +1531,15 @@ function scheduleVideoFramePreview(immediate = false) {
 
   const runPreview = async () => {
     if (!window.pywebview || !window.pywebview.api) return;
+    if (state.isShredDynamicPlaying || state.isShredPreviewLoading) return;
+    const myGen = bumpClientPreviewGen();
     const res = await window.pywebview.api.preview_video_shredder(
       "shredder",
-      state.quickRuin,
-      state.shredder
+      null,
+      state.videoParams
     );
-    if (res && res.ok && !state.isShredDynamicPlaying) {
+    if (myGen !== state.previewGen || !res || res.stale || res.cancelled) return;
+    if (res.ok && !state.isShredDynamicPlaying) {
       state.origFrameUrl = res.orig_url;
       state.ruinFrameUrl = res.ruin_url;
       state._awaitingFrameRender = false;
@@ -1279,7 +1555,7 @@ function scheduleVideoFramePreview(immediate = false) {
   } else {
     state._awaitingFrameRender = true;
     applyInstantVideoCssFilter();
-    videoDebounceTimer = setTimeout(runPreview, 280);
+    videoDebounceTimer = setTimeout(runPreview, 260);
   }
 }
 
@@ -1297,12 +1573,29 @@ async function refreshVideoReferenceAndPreview() {
 }
 
 // ============================================================================
-// 0ms Instant File Probe Callbacks & Detonation Pipeline
+// 0ms File Probe Callbacks, Security Rejections, & Closed-Loop Post-Export State
 // ============================================================================
 
+window.__onMediaRejected = function (payload) {
+  const reason = (payload && payload.reason) || "bad_format";
+  let warnKey = "warnings.bad_format_notice";
+  if (reason === "is_directory") warnKey = "warnings.folder_not_supported";
+  else if (reason === "zero_byte" || reason === "corrupted") warnKey = "warnings.corrupted_or_empty";
+  const msg = (warnKey !== "warnings.bad_format_notice" || !(payload && payload.error)) ? t(warnKey) : t(warnKey);
+
+  showToast(msg);
+  if (!state.currentFile) {
+    setMascotState("i18n_key", 0, warnKey);
+  }
+};
+
 window.__onMediaProbeStart = function (payload) {
+  bumpClientPreviewGen();
+  stopAudioPreviewLocal();
+  stopShredDynamicLocal();
+  closeNormalPreviewLocal();
+
   state.isProbing = true;
-  stopAllPreviews();
   $("topStatusLed").classList.add("probing");
   $("dzEmptyView").classList.add("hidden");
   $("dzLoadedView").classList.add("hidden");
@@ -1310,7 +1603,7 @@ window.__onMediaProbeStart = function (payload) {
 
   const fname = (payload && payload.filename) || "media";
   $("probeFilenameText").textContent = t("app.probing_fmt").replace("{name}", fname);
-  setBubble(pickRandom(t("quotes.probing", [])) || "...");
+  setMascotState("probing");
 };
 
 window.__onMediaProbeReady = function (info) {
@@ -1323,16 +1616,15 @@ window.__onMediaProbeReady = function (info) {
 function applyLoadedMedia(info, resetComboChain = true) {
   if (!info) return;
   if (!info.ok) {
+    // Preserve any previously loaded valid file untouched!
     if (state.currentFile) {
       $("dzLoadedView").classList.remove("hidden");
+      $("dzEmptyView").classList.add("hidden");
     } else {
       $("dzEmptyView").classList.remove("hidden");
+      $("dzLoadedView").classList.add("hidden");
     }
-    if (info.reason === "bad_format") {
-      setBubble(t("warnings.bad_format_notice"));
-    } else if (info.error) {
-      showToast(info.error);
-    }
+    window.__onMediaRejected(info);
     return;
   }
 
@@ -1355,7 +1647,9 @@ function applyLoadedMedia(info, resetComboChain = true) {
     $("mediaTrackTag").textContent = t("app.drop_audio_only_tag");
     $("mediaTrackTag").classList.remove("hidden");
   } else {
-    $("mediaMetaInfo").textContent = `${info.duration_mmss} · ${info.width}×${info.height}`;
+    const dw = info.display_width || info.width;
+    const dh = info.display_height || info.height;
+    $("mediaMetaInfo").textContent = `${info.duration_mmss} · ${dw}×${dh}`;
     if (!info.has_audio) {
       $("mediaTrackTag").textContent = t("app.drop_no_audio_tag");
       $("mediaTrackTag").classList.remove("hidden");
@@ -1364,13 +1658,99 @@ function applyLoadedMedia(info, resetComboChain = true) {
     }
   }
 
+  setMascotState(
+    !resetComboChain ? "stacked" : (info.kind === "audio" ? "loaded_audio" : "loaded_video")
+  );
+
   if (info.multi_dropped) {
-    setBubble(t("warnings.multi_file_notice"));
-  } else {
-    setBubble(pickRandom(t("quotes.loaded", [])) || t("app.drop_main"));
+    showToast(t("warnings.single_file_only"));
+  } else if (info.is_large_media) {
+    showToast(t("warnings.large_file_notice"));
   }
 
   syncLayoutMode(false);
+}
+
+function clearAllActiveEffects(cleanBackend = true) {
+  stopAllPreviews(cleanBackend);
+  state.audioSource = "none";
+  state.selectedPresetId = null;
+  state.selectedCustomAudioId = null;
+  state.reverseAudio = false;
+  $("toggleReverse").classList.remove("on");
+  Object.assign(state.audioLab, state.defaults.audio_lab);
+  resetVideoParamsToZero();
+
+  syncAllSliders();
+  renderAudioPresetsAndVault();
+  renderVideoPresetsAndVault();
+  refreshBuffsAndMeter();
+  if (state.uiMode === "pro") {
+    drawOscilloscope();
+    scheduleVideoFramePreview(true);
+  }
+}
+
+// Step 5.1: `Done / New File` Complete Post-Export Eject & Reset
+async function executeDoneNewFileReset() {
+  bumpClientPreviewGen();
+  clearTimeout(videoDebounceTimer);
+  stopAudioPreviewLocal();
+  stopShredDynamicLocal();
+  closeNormalPreviewLocal();
+
+  if (window.pywebview && window.pywebview.api) {
+    await window.pywebview.api.reset_for_new_file();
+  }
+
+  state.currentFile = null;
+  state.originalSourcePath = null;
+  state.previousIntermediatePath = null;
+  state.comboCount = 1;
+  state.lastOutputPath = null;
+  state.origFrameUrl = "";
+  state.ruinFrameUrl = "";
+  state.scopePeaks = [];
+
+  clearAllActiveEffects(false);
+  drawOscilloscope(0);
+
+  $("dzLoadedView").classList.add("hidden");
+  $("dzProbingView").classList.add("hidden");
+  $("dzEmptyView").classList.remove("hidden");
+  $("pureAudioVeil").classList.add("hidden");
+  $("doneOverlay").classList.add("hidden");
+
+  setMascotState("idle");
+  await syncLayoutMode(false);
+}
+
+// Step 5.2: `Stack More Buffs` Unified Standard Entry with External-Deletion Guard
+async function executeStackMoreBuffs() {
+  if (!state.lastOutputPath) {
+    await executeDoneNewFileReset();
+    return;
+  }
+  const prevOut = state.lastOutputPath;
+
+  bumpClientPreviewGen();
+  clearTimeout(videoDebounceTimer);
+  stopAudioPreviewLocal();
+  stopShredDynamicLocal();
+  closeNormalPreviewLocal();
+
+  const info = await window.pywebview.api.stack_buff_load(prevOut);
+  if (!info || info.missing || !info.ok) {
+    showToast(t("warnings.output_missing"));
+    await executeDoneNewFileReset();
+    return;
+  }
+
+  clearAllActiveEffects(false);
+  state.previousIntermediatePath = prevOut;
+  state.comboCount += 1;
+  $("doneOverlay").classList.add("hidden");
+  applyLoadedMedia(info, false);
 }
 
 function buildJobPayload() {
@@ -1389,62 +1769,68 @@ function buildJobPayload() {
     previous_intermediate_path: state.previousIntermediatePath,
     combo_count: state.comboCount,
     audio_source: state.audioSource,
-    video_source: state.videoSource,
     preset_id: state.audioSource === "preset" ? state.selectedPresetId : null,
     custom_audio_params: customAudioRec ? customAudioRec.params : null,
     custom_audio_name: customAudioRec ? customAudioRec.name : null,
-    audio_lab: state.audioLab,
+    audio_lab: { ...state.audioLab },
     reverse_audio: state.reverseAudio,
     reverse_video: wantVideoReverse,
-    quick_ruin: state.quickRuin,
-    shredder: state.shredder
+    active_video_preset: state.activeVideoPresetKind === "builtin" ? state.activeVideoPreset : null,
+    video_params: { ...state.videoParams },
+    shredder: { ...state.videoParams }
   };
 }
 
 let nonsenseTimer = null;
 
+async function abortActiveDetonation() {
+  playClickSfx();
+  bumpClientPreviewGen();
+  if (window.pywebview && window.pywebview.api) {
+    await window.pywebview.api.abort_detonation();
+  }
+}
+
 async function triggerDetonation() {
-  if (state.isRendering || state.isProbing) return;
-  await stopAllPreviews();
+  if (state.isRendering) {
+    await abortActiveDetonation();
+    return;
+  }
+  if (state.isProbing) return;
+  await stopAllPreviews(true);
 
   if (!state.currentFile) {
     playClickSfx();
-    setBubble(t("app.drop_main"));
-    if (state.uiMode === "pro") showToast(t("app.drop_main"));
+    setMascotState("i18n_key", 0, "app.drop_main");
+    showToast(t("app.drop_main"));
     return;
   }
 
   const { buffs, hasVideoBuff } = collectActiveBuffs();
   if (!buffs.length) {
     playClickSfx();
-    setBubble(t("warnings.no_effect_selected"));
-    if (state.uiMode === "pro") showToast(t("warnings.no_effect_selected"));
+    setMascotState("i18n_key", 0, "warnings.no_effect_selected");
+    showToast(t("warnings.no_effect_selected"));
     return;
   }
 
   const payload = buildJobPayload();
   if (!state.currentFile.has_audio && !hasVideoBuff) {
     playClickSfx();
-    setBubble(t("warnings.silent_audio_only"));
-    if (state.uiMode === "pro") showToast(t("warnings.silent_audio_only"));
-    return;
-  }
-
-  if (
-    payload.reverse_video &&
-    state.currentFile.duration > 60.0 &&
-    state.reverseForceApprovedForPath !== state.currentFile.path
-  ) {
-    $("reverseWarnOverlay").classList.remove("hidden");
+    setMascotState("i18n_key", 0, "warnings.silent_audio_only");
+    showToast(t("warnings.silent_audio_only"));
     return;
   }
 
   playClickSfx(true);
   window.pywebview.api.trigger_window_recoil();
   $("topStatusLed").classList.add("strobe");
-  setBubble(pickRandom(t("quotes.panic", [])));
+  setMascotState("panic");
 
   state.isRendering = true;
+  state.activeRenderStage = null;
+  $("lblLaunchBtn").textContent = t("app.cancel_btn");
+  $("btnAbortRender").textContent = t("app.cancel_btn");
   $("renderProgressFill").style.width = "1%";
   $("renderProgressPct").textContent = "1%";
   const lines = t("quotes.render_nonsense", []);
@@ -1453,23 +1839,32 @@ async function triggerDetonation() {
 
   clearInterval(nonsenseTimer);
   nonsenseTimer = setInterval(() => {
-    $("renderNonsenseText").textContent = pickRandom(lines);
+    if (!state.activeRenderStage) {
+      $("renderNonsenseText").textContent = pickRandom(t("quotes.render_nonsense", []));
+    }
   }, 1350);
 
   try {
     const res = await window.pywebview.api.start_detonation(payload);
     if (res && res.aborted) {
-      showToast(t("app.abort_btn"));
+      showToast(t("warnings.export_cancelled"));
     } else if (res && res.ok) {
       state.lastOutputPath = res.output_path;
       if (res.stats) {
         state.stats = res.stats;
         updateStatsDisplay();
       }
-      setBubble(pickRandom(t("quotes.done", [])));
+      if (res.readonly_fallback) {
+        showToast(t("warnings.readonly_fallback_fmt").replace("{name}", res.output_name));
+      }
+      setMascotState("exported");
       showDoneView(res);
+    } else if (res && res.reason === "disk_full") {
+      showToast(t("warnings.disk_full"));
+      setMascotState("i18n_key", 0, "warnings.disk_full");
     } else if (res && res.reason === "silent_audio_only") {
-      setBubble(t("warnings.silent_audio_only"));
+      showToast(t("warnings.silent_audio_only"));
+      setMascotState("i18n_key", 0, "warnings.silent_audio_only");
     } else {
       showErrorView(res);
     }
@@ -1478,14 +1873,27 @@ async function triggerDetonation() {
   } finally {
     clearInterval(nonsenseTimer);
     state.isRendering = false;
+    state.activeRenderStage = null;
+    $("lblLaunchBtn").textContent = t("app.launch_btn");
     $("topStatusLed").classList.remove("strobe");
     $("renderOverlay").classList.add("hidden");
   }
 }
 
-window.__onRenderProgress = function (pct) {
+window.__onRenderStage = function (stageInfo) {
+  state.activeRenderStage = stageInfo || null;
+  const txt = formatRenderStageText(stageInfo);
+  if (txt) $("renderNonsenseText").textContent = txt;
+};
+
+window.__onRenderProgress = function (pct, stageInfo) {
   $("renderProgressFill").style.width = `${pct}%`;
   $("renderProgressPct").textContent = `${pct}%`;
+  if (stageInfo && stageInfo.stage) {
+    state.activeRenderStage = stageInfo;
+    const txt = formatRenderStageText(stageInfo);
+    if (txt) $("renderNonsenseText").textContent = txt;
+  }
 };
 
 function showDoneView(res) {
@@ -1503,28 +1911,6 @@ function showErrorView(res) {
   $("techLogBox").textContent = state.lastTechLog;
   $("techLogBox").classList.add("hidden");
   $("errorOverlay").classList.remove("hidden");
-}
-
-function clearAllActiveEffects() {
-  stopAllPreviews();
-  state.audioSource = "none";
-  state.videoSource = "none";
-  state.selectedPresetId = null;
-  state.selectedCustomAudioId = null;
-  state.selectedCustomVideoId = null;
-  state.reverseAudio = false;
-  $("toggleReverse").classList.remove("on");
-  Object.assign(state.audioLab, state.defaults.audio_lab);
-  Object.assign(state.quickRuin, state.defaults.quick_ruin);
-  Object.assign(state.shredder, state.defaults.shredder);
-  syncAllSliders();
-  renderAudioPresetsAndVault();
-  renderVaultList("video");
-  refreshBuffsAndMeter();
-  if (state.uiMode === "pro") {
-    drawOscilloscope();
-    scheduleVideoFramePreview(true);
-  }
 }
 
 // ============================================================================
@@ -1631,44 +2017,35 @@ function applyAllTranslations() {
   $("catBtnCursed").textContent = t("app.cat_cursed");
   $("catBtnMylab").textContent = t("app.cat_mylab");
 
+  $("vcatBtnPresets").textContent = t("app.cat_video_presets");
+  $("vcatBtnMyruin").textContent = t("app.my_ruin_title");
+
   $("btnPasteAudioCode").textContent = t("app.paste_code");
   $("btnPasteVideoCode").textContent = t("app.paste_code");
-  $("lblMyRuinTitle").textContent = t("app.my_ruin_title");
   $("btnQuickVideoRandom").textContent = `🎲 ${t("app.random_btn")}`;
 
-  // 4 Quick Ruin Tier Buttons
-  $("btnTierLight").textContent = t("quick_presets.light");
-  $("btnTierPatina").textContent = t("quick_presets.patina");
-  $("btnTierMosaic").textContent = t("quick_presets.mosaic");
-  $("btnTierDisaster").textContent = t("quick_presets.disaster");
-
   $("lblPeakLimit").textContent = t("app.peak_limit");
-  $("btnPreview3s").textContent =
-    (state.isAudioPreviewPlaying && state.audioPreviewOrigin === "lab") ? t("app.stop_btn_short") : t("app.preview_btn_full");
-  $("btnShredPreview3s").textContent = state.isShredDynamicPlaying ? t("app.stop_btn_short") : t("app.preview_btn_full");
-  syncBottomPreviewBtn();
+  syncPreviewButtonsUi();
 
   $("btnAudioRandom").textContent = t("app.random_btn");
   $("btnAudioReset").textContent = t("app.reset_btn");
   $("btnAudioSave").textContent = t("app.save_btn");
-  $("lblAdvancedAudio").textContent = t("app.advanced_params");
 
   $("btnHoldOriginal").textContent = t("app.hold_original");
   $("btnVideoRandom").textContent = t("app.random_btn");
   $("btnVideoReset").textContent = t("app.reset_btn");
   $("btnVideoSave").textContent = t("app.save_btn");
-  $("lblAdvancedVideo").textContent = t("app.advanced_params");
   $("lblVideoBypass").textContent = t("app.video_disabled_overlay");
 
   $("btnBlindBox").title = t("app.blind_box_tip");
   $("btnClearBuffs").title = t("app.clear_all_tip");
   $("btnToggleSfx").title = t("app.sfx_toggle_tip");
-  $("lblLaunchBtn").textContent = t("app.launch_btn");
+  $("lblLaunchBtn").textContent = state.isRendering ? t("app.cancel_btn") : t("app.launch_btn");
 
   $("lblPreviewModalTitle").textContent = t("app.preview_modal_title");
   $("lblPreviewDismissHint").textContent = t("app.preview_dismiss_hint");
   $("lblRenderingTitle").textContent = t("app.rendering_title");
-  $("btnAbortRender").textContent = t("app.abort_btn");
+  $("btnAbortRender").textContent = t("app.cancel_btn");
 
   $("lblDoneBadge").textContent = t("done.badge");
   $("lblDoneTitle").textContent = t("done.title");
@@ -1682,11 +2059,6 @@ function applyAllTranslations() {
   $("btnToggleTechLog").textContent = t("error.show_tech");
   $("btnCopyTechLog").textContent = t("error.copy_log");
   $("btnCloseError").textContent = t("error.close");
-
-  $("lblRevWarnTitle").textContent = t("warnings.reverse_long_title");
-  $("lblRevWarnMsg").textContent = t("warnings.reverse_long_msg");
-  $("btnRevAudioOnly").textContent = t("warnings.reverse_audio_only");
-  $("btnRevForceBoth").textContent = t("warnings.reverse_force_both");
 
   $("lblSaveRecipePrompt").textContent = t("app.save_recipe_prompt");
   $("recipeNameInput").placeholder = t("app.save_recipe_placeholder");
@@ -1739,7 +2111,7 @@ function applyAllTranslations() {
   $("lblSecAbout").textContent = t("settings.sec_about");
   $("lblFfmpegStatus").textContent = t("settings.ffmpeg_status");
   $("lblAlwaysOnTop").textContent = t("settings.always_on_top");
-  $("btnOpenGithub").textContent = `CRUSTY LAB v2.0 · ${t("settings.github_link")}`;
+  $("btnOpenGithub").textContent = `CRUSTY LAB v2.1 · ${t("settings.github_link")}`;
   $("lblDisclaimer").textContent = t("settings.disclaimer");
   $("btnCloseSettingsBottom").textContent = t("app.close_settings_btn");
 
@@ -1754,16 +2126,21 @@ function applyAllTranslations() {
     $("cfgFfmpegBadge").textContent = "● " + t("settings.ffmpeg_missing");
   }
 
-  setBubble(pickRandom(t("quotes.idle", [])));
+  // Step 3.2: Always hot-refresh mascot bubble across all 7 languages regardless of loaded file state!
+  renderMascotQuote();
+  if (state.isRendering && state.activeRenderStage) {
+    const stTxt = formatRenderStageText(state.activeRenderStage);
+    if (stTxt) $("renderNonsenseText").textContent = stTxt;
+  }
   syncAllSliders();
   renderAudioPresetsAndVault();
-  renderVaultList("video");
+  renderVideoPresetsAndVault();
   updateStatsDisplay();
   syncLayoutMode(false);
 }
 
 // ============================================================================
-// Wire DOM Events & Keyboard Shortcuts
+// Random Rollers, DOM Event Wiring, & Global Shortcuts
 // ============================================================================
 
 function rollRandomAudioLab() {
@@ -1772,6 +2149,7 @@ function rollRandomAudioLab() {
   state.audioLab.pitch = Number((0.72 + Math.random() * 0.85).toFixed(2));
   state.audioLab.speed = Number((0.80 + Math.random() * 0.55).toFixed(2));
   state.audioLab.treble = Math.random() > 0.5 ? Math.round(-12 + Math.random() * 28) : 0;
+  state.audioLab.lowpass = Math.random() > 0.55 ? Math.round((250 + Math.random() * 5500) / 50) * 50 : 20000;
   state.audioLab.crush = Math.random() > 0.35 ? Math.round(15 + Math.random() * 65) : 0;
   state.audioLab.echo = Math.random() > 0.5 ? Math.round(60 + Math.random() * 380) : 0;
   state.audioLab.tremolo = Math.random() > 0.6 ? Math.round(4 + Math.random() * 16) : 0;
@@ -1779,24 +2157,40 @@ function rollRandomAudioLab() {
   state.audioLab.phase_flip = Math.random() > 0.82;
 }
 
-function rollRandomShredder() {
-  state.shredder.deep_fry = Math.round(20 + Math.random() * 75);
-  state.shredder.blur = Math.random() > 0.45 ? Math.round(12 + Math.random() * 48) : 0;
-  const pix = Math.round(25 + Math.random() * 65);
-  state.shredder.pixelate = pix;
-  state.shredder.resolution = pix;
-  state.shredder.fps_drop = Math.round(20 + Math.random() * 68);
-  state.shredder.bitrate = Math.round(25 + Math.random() * 65);
-  state.shredder.stretch = Math.random() > 0.55 ? Math.round(15 + Math.random() * 50) : 0;
-  state.shredder.hue = Math.random() > 0.5 ? Math.round(20 + Math.random() * 320) : 0;
-  state.shredder.glitch = Math.random() > 0.4 ? Math.round(20 + Math.random() * 65) : 0;
-  state.shredder.invert = Math.random() > 0.84;
-  state.shredder.flip = Math.random() > 0.88;
-  syncVideoSharedFromShredder();
+// Step 6.2: Pro Video Random picks 3 to 5 underlying parameters and sets `activeVideoPreset = null`
+function rollRandomProVideoParams() {
+  resetVideoParamsToZero();
+  const generators = [
+    () => { state.videoParams.saturation = (Math.random() > 0.25 ? 1 : -1) * Math.round(32 + Math.random() * 64); },
+    () => { state.videoParams.contrast_burn = Math.round(28 + Math.random() * 68); },
+    () => { state.videoParams.pixelate = Math.round(26 + Math.random() * 68); },
+    () => { state.videoParams.fps_drop = Math.round(28 + Math.random() * 66); },
+    () => { state.videoParams.bitrate_starve = Math.round(35 + Math.random() * 62); },
+    () => { state.videoParams.blur = Math.round(18 + Math.random() * 58); },
+    () => { state.videoParams.wide_stretch = Math.round(20 + Math.random() * 56); },
+    () => { state.videoParams.alien_hue = Math.round(16 + Math.random() * 78); },
+    () => { state.videoParams.rgb_glitch = Math.round(22 + Math.random() * 66); },
+    () => { state.videoParams.cursed_invert = true; }
+  ];
+  // Shuffle & pick 3..5 distinct parameters
+  const shuffled = generators.sort(() => Math.random() - 0.5);
+  const count = 3 + Math.floor(Math.random() * 3); // 3, 4, or 5
+  for (let i = 0; i < count; i++) {
+    shuffled[i]();
+  }
+}
+
+// Step 6.1: Normal Video Random always switches to a DIFFERENT preset from the current one!
+function rollDifferentNormalVideoPreset() {
+  const pool = state.videoPresets.filter((p) => p.id !== state.activeVideoPreset);
+  const picked = pickRandom(pool.length ? pool : state.videoPresets);
+  if (picked) {
+    state.activeVideoCat = "presets";
+    applyBuiltinVideoPreset(picked.id);
+  }
 }
 
 function bindAllEvents() {
-  // Window drag & controls
   $("topbarDragArea").addEventListener("mousedown", (e) => {
     if (e.button !== 0) return;
     if (e.target.closest("button, select, input, .lang-pill-wrap")) return;
@@ -1806,22 +2200,20 @@ function bindAllEvents() {
   });
   $("btnMinimize").addEventListener("click", () => window.pywebview.api.minimize_window());
   $("btnClose").addEventListener("click", async () => {
-    await stopAllPreviews();
+    await stopAllPreviews(true);
     window.pywebview.api.close_window();
   });
 
-  // Global Shared Normal / Pro Mode Toggle (0ms instant switch + preserves all active buffs!)
   const setGlobalUiMode = async (mode) => {
     if (state.uiMode === mode) return;
     playClickSfx();
     state.uiMode = mode;
-    stopAllPreviews();
+    await stopAllPreviews(true);
     await syncLayoutMode(true);
   };
   $("btnGlobalNormal").addEventListener("click", () => setGlobalUiMode("normal"));
   $("btnGlobalPro").addEventListener("click", () => setGlobalUiMode("pro"));
 
-  // Domain Tabs (AUDIO | VIDEO — zero window resize or coordinate jump!)
   $("tabDomainAudio").addEventListener("click", async () => {
     if (state.activeDomain === "audio") return;
     playClickSfx();
@@ -1832,12 +2224,14 @@ function bindAllEvents() {
   $("tabDomainVideo").addEventListener("click", async () => {
     if (state.activeDomain === "video") return;
     playClickSfx();
-    stopAudioPreview();
+    if (state.isAudioPreviewPlaying || state.isAudioPreviewLoading) {
+      await stopAllPreviews(true);
+    }
     state.activeDomain = "video";
     await syncLayoutMode(false);
   });
 
-  // Mouse wheel horizontal scrolling on Buff Capsules Strip
+  // Mouse wheel horizontal scrolling on Single-Line Buff Strip
   $("buffCapsules").addEventListener("wheel", (e) => {
     if (e.deltaY !== 0) {
       e.preventDefault();
@@ -1845,16 +2239,18 @@ function bindAllEvents() {
     }
   }, { passive: false });
 
-  // Speech bubble click
   $("speechBox").addEventListener("click", () => {
     playClickSfx();
-    const pool = t("quotes.idle", []);
-    const cur = $("speechText").textContent;
-    const next = pool.filter((q) => q !== cur);
-    setBubble(pickRandom(next.length ? next : pool));
+    const curKey = (state.currentMascotState && MASCOT_QUOTE_PATHS[state.currentMascotState.key])
+      ? state.currentMascotState.key
+      : "idle";
+    const pool = t(MASCOT_QUOTE_PATHS[curKey] || "quotes.idle", []);
+    const nextIdx = Array.isArray(pool) && pool.length > 1
+      ? ((Number(state.currentMascotState.idx || 0) + 1) % pool.length)
+      : 0;
+    setMascotState(curKey, nextIdx);
   });
 
-  // Language switchers
   const handleLangSwitch = async (code) => {
     playClickSfx();
     const res = await window.pywebview.api.set_language(code);
@@ -1869,7 +2265,6 @@ function bindAllEvents() {
   $("topLangSelect").addEventListener("change", (e) => handleLangSwitch(e.target.value));
   $("cfgLangSelect").addEventListener("change", (e) => handleLangSwitch(e.target.value));
 
-  // Dropzone & Built-in Demo Clip
   $("btnLoadDemo").addEventListener("click", async (e) => {
     e.stopPropagation();
     playClickSfx();
@@ -1904,7 +2299,6 @@ function bindAllEvents() {
     $("dzPromptText").textContent = t("app.drop_main");
   });
 
-  // Reverse Switch
   $("toggleReverse").addEventListener("click", () => {
     playClickSfx();
     state.reverseAudio = !state.reverseAudio;
@@ -1912,7 +2306,6 @@ function bindAllEvents() {
     refreshBuffsAndMeter();
   });
 
-  // Audio Subcategory Tabs
   document.querySelectorAll("#audioCatTabs .subcat-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       playClickSfx();
@@ -1921,18 +2314,14 @@ function bindAllEvents() {
     });
   });
 
-  // 4 Quick Ruin Tier Buttons (only pushes the 3 continuous sliders above!)
-  document.querySelectorAll("#quickTierRow .quick-tier-btn").forEach((btn) => {
+  document.querySelectorAll("#videoCatTabs .subcat-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       playClickSfx();
-      const preset = QUICK_TIERS[btn.dataset.tier];
-      if (!preset) return;
-      Object.assign(state.quickRuin, preset);
-      onQuickRuinUserEdit();
+      state.activeVideoCat = btn.dataset.vcat;
+      renderVideoPresetsAndVault();
     });
   });
 
-  // Collapsible Advanced Drawers in Pro Mode
   $("btnToggleAudioAdv").addEventListener("click", () => {
     playClickSfx();
     const closed = $("audioAdvDrawer").classList.toggle("hidden");
@@ -1944,11 +2333,11 @@ function bindAllEvents() {
     $("videoAdvArrow").textContent = closed ? "▸" : "▾";
   });
 
-  // Previews: Normal 3s, Audio Lab 3s, Shredder 3s Dynamic
+  // Previews
   $("btnNormalPreview3s").addEventListener("click", handleNormalPreview3sClick);
-  $("btnCloseNormalPreview").addEventListener("click", closeNormalPreviewModal);
+  $("btnCloseNormalPreview").addEventListener("click", () => closeNormalPreviewModal(true));
   $("normalPreviewModal").addEventListener("click", (e) => {
-    if (e.target === $("normalPreviewModal")) closeNormalPreviewModal();
+    if (e.target === $("normalPreviewModal")) closeNormalPreviewModal(true);
   });
 
   $("btnPreview3s").addEventListener("click", () => toggleAudioOnlyPreview3s(false));
@@ -1962,18 +2351,18 @@ function bindAllEvents() {
 
   $("btnShredPreview3s").addEventListener("click", toggleShredDynamicPreview3s);
 
-  // Audio Lab Random / Reset / Save (with guaranteed feedback even when at default!)
-  $("btnAudioRandom").addEventListener("click", () => {
+  // Audio Lab Random / Reset / Save
+  $("btnAudioRandom").addEventListener("click", async () => {
     playClickSfx();
-    stopAudioPreview();
+    await stopAllPreviews(true);
     rollRandomAudioLab();
     syncAllSliders();
     onAudioLabUserEdit();
     showToast(t("warnings.params_randomized"));
   });
-  $("btnAudioReset").addEventListener("click", () => {
+  $("btnAudioReset").addEventListener("click", async () => {
     playClickSfx();
-    stopAudioPreview();
+    await stopAllPreviews(true);
     const hadAny = isAudioLabDirty() || state.audioSource !== "none" || Boolean(state.selectedPresetId) || Boolean(state.selectedCustomAudioId);
     Object.assign(state.audioLab, state.defaults.audio_lab);
     state.selectedPresetId = null;
@@ -1997,44 +2386,38 @@ function bindAllEvents() {
     $("recipeNameInput").focus();
   });
 
-  // Video Quick & Shredder Random / Reset / Save (unified video state + guaranteed feedback!)
+  // Video Normal Random (always switches to a different preset!) & Pro Shredder Random / Reset / Save
   $("btnQuickVideoRandom").addEventListener("click", () => {
     playClickSfx();
-    Object.assign(state.shredder, state.defaults.shredder);
-    state.quickRuin.deep_fry = Math.round(20 + Math.random() * 72);
-    state.quickRuin.blur = Math.random() > 0.45 ? Math.round(12 + Math.random() * 52) : 0;
-    state.quickRuin.pixelate = Math.round(22 + Math.random() * 68);
-    onQuickRuinUserEdit();
+    rollDifferentNormalVideoPreset();
+    showToast(t("warnings.params_randomized"));
   });
 
   $("btnVideoRandom").addEventListener("click", async () => {
     playClickSfx();
-    if (state.isShredDynamicPlaying) {
+    if (state.isShredDynamicPlaying || state.isShredPreviewLoading) {
       await stopShredDynamicPreview(true);
     }
-    rollRandomShredder();
-    state.selectedCustomVideoId = null;
-    recomputeVideoSource("shredder");
+    rollRandomProVideoParams();
     syncAllSliders();
-    renderVaultList("video");
+    renderVideoPresetsAndVault();
     refreshBuffsAndMeter();
     scheduleVideoFramePreview(true);
     showToast(t("warnings.params_randomized"));
   });
+
   $("btnVideoReset").addEventListener("click", async () => {
     playClickSfx();
-    const hadAny = isAnyVideoDirty() || state.videoSource !== "none" || Boolean(state.selectedCustomVideoId);
+    const hadAny = isAnyVideoDirty() || Boolean(state.activeVideoPreset) || Boolean(state.selectedCustomVideoId);
     await stopShredDynamicPreview(true);
-    Object.assign(state.quickRuin, state.defaults.quick_ruin);
-    Object.assign(state.shredder, state.defaults.shredder);
-    state.selectedCustomVideoId = null;
-    state.videoSource = "none";
+    resetVideoParamsToZero();
     syncAllSliders();
-    renderVaultList("video");
+    renderVideoPresetsAndVault();
     refreshBuffsAndMeter();
     scheduleVideoFramePreview(true);
     showToast(t(hadAny ? "warnings.params_reset" : "warnings.already_default"));
   });
+
   $("btnVideoSave").addEventListener("click", () => {
     playClickSfx();
     if (!isAnyVideoDirty()) {
@@ -2047,7 +2430,7 @@ function bindAllEvents() {
     $("recipeNameInput").focus();
   });
 
-  // Hold for Original (works in BOTH static frame preview AND 3s dynamic video loop!)
+  // Hold for Original
   const setHoldOrig = (flag) => {
     state.holdingOriginal = flag;
     $("btnHoldOriginal").classList.toggle("active-playing", flag);
@@ -2068,16 +2451,15 @@ function bindAllEvents() {
   window.addEventListener("mouseup", () => { if (state.holdingOriginal) setHoldOrig(false); });
   window.addEventListener("blur", () => { if (state.holdingOriginal) setHoldOrig(false); });
 
-  // Mode-Aware `🎲 Blind Box` (Normal -> Normal Preset + Quick Ruin; Pro -> Audio Lab + Shredder — 100% Unified!)
+  // Mode-Aware `🎲 Blind Box`
   $("btnBlindBox").addEventListener("click", async () => {
     playClickSfx(true);
-    await stopAllPreviews();
+    await stopAllPreviews(true);
     const isPureAudio = Boolean(state.currentFile && state.currentFile.kind === "audio");
     state.reverseAudio = Math.random() < 0.28;
     $("toggleReverse").classList.toggle("on", state.reverseAudio);
 
     if (state.uiMode === "normal") {
-      // Normal Blind Box: 1 Audio Preset + Quick Ruin sliders (synced to Shredder too!)
       const rp = pickRandom(state.presets);
       state.selectedPresetId = rp ? rp.id : "earrape";
       state.selectedCustomAudioId = null;
@@ -2086,52 +2468,40 @@ function bindAllEvents() {
       state.audioSource = "preset";
 
       if (!isPureAudio) {
-        Object.assign(state.shredder, state.defaults.shredder);
-        state.quickRuin.deep_fry = Math.round(22 + Math.random() * 58);
-        state.quickRuin.blur = Math.random() < 0.45 ? Math.round(14 + Math.random() * 42) : 0;
-        state.quickRuin.pixelate = Math.round(22 + Math.random() * 58);
-        syncVideoSharedFromQuick();
-        state.selectedCustomVideoId = null;
-        state.videoSource = "quick";
+        rollDifferentNormalVideoPreset();
       } else {
-        Object.assign(state.quickRuin, state.defaults.quick_ruin);
-        Object.assign(state.shredder, state.defaults.shredder);
-        state.videoSource = "none";
+        resetVideoParamsToZero();
       }
       syncAllSliders();
       renderAudioPresetsAndVault();
-      renderVaultList("video");
+      renderVideoPresetsAndVault();
       refreshBuffsAndMeter();
     } else {
-      // Pro Blind Box: Audio Lab sliders + Shredder sliders (synced to Quick Ruin too!)
       state.selectedPresetId = null;
       state.selectedCustomAudioId = null;
       rollRandomAudioLab();
       state.audioSource = "lab";
 
       if (!isPureAudio) {
-        rollRandomShredder();
-        state.selectedCustomVideoId = null;
-        state.videoSource = "shredder";
+        rollRandomProVideoParams();
       } else {
-        Object.assign(state.quickRuin, state.defaults.quick_ruin);
-        Object.assign(state.shredder, state.defaults.shredder);
-        state.videoSource = "none";
+        resetVideoParamsToZero();
       }
       syncAllSliders();
       renderAudioPresetsAndVault();
-      renderVaultList("video");
+      renderVideoPresetsAndVault();
       refreshBuffsAndMeter();
       drawOscilloscope();
       if (state.activeDomain === "video") {
         scheduleVideoFramePreview(true);
       }
     }
+    showToast(t("warnings.params_randomized"));
   });
 
   $("btnClearBuffs").addEventListener("click", () => {
     playClickSfx();
-    clearAllActiveEffects();
+    clearAllActiveEffects(true);
   });
 
   // Save Recipe & Share Code
@@ -2147,7 +2517,7 @@ function bindAllEvents() {
     const name = $("recipeNameInput").value.trim() || $("recipeNameInput").placeholder;
     const params = state.saveModalTargetKind === "audio"
       ? { ...state.audioLab }
-      : { ...state.shredder, _vmode: hasProOnlyVideoParams() ? "shredder" : "quick" };
+      : { ...state.videoParams };
     const res = await window.pywebview.api.save_custom_recipe(state.saveModalTargetKind, name, params);
     if (res && res.ok) {
       state.recipes = res.recipes;
@@ -2158,11 +2528,13 @@ function bindAllEvents() {
           state.audioSource = "custom";
         } else {
           state.selectedCustomVideoId = res.entry.id;
+          state.activeVideoPreset = res.entry.name;
+          state.activeVideoPresetKind = "custom";
         }
       }
       $("saveRecipeOverlay").classList.add("hidden");
       renderAudioPresetsAndVault();
-      renderVaultList("video");
+      renderVideoPresetsAndVault();
       refreshBuffsAndMeter();
       showToast(t("app.save_btn") + " ✓");
     }
@@ -2174,7 +2546,7 @@ function bindAllEvents() {
     if (res && res.ok) {
       state.recipes = res.recipes;
       renderAudioPresetsAndVault();
-      renderVaultList("video");
+      renderVideoPresetsAndVault();
       showToast(t("warnings.code_imported"));
     } else {
       showToast(t("warnings.code_invalid"));
@@ -2183,7 +2555,7 @@ function bindAllEvents() {
   $("btnPasteAudioCode").addEventListener("click", handlePasteCodeClick);
   $("btnPasteVideoCode").addEventListener("click", handlePasteCodeClick);
 
-  // Bottom Dock
+  // Bottom Dock & Export Cancel
   $("btnToggleSfx").addEventListener("click", async () => {
     state.settings.ui_sfx = !state.settings.ui_sfx;
     $("cfgUiSfx").checked = state.settings.ui_sfx;
@@ -2192,45 +2564,20 @@ function bindAllEvents() {
     await window.pywebview.api.update_settings({ ui_sfx: state.settings.ui_sfx });
   });
   $("btnDetonate").addEventListener("click", triggerDetonation);
-  $("btnAbortRender").addEventListener("click", () => {
-    playClickSfx();
-    window.pywebview.api.abort_detonation();
-  });
+  $("btnAbortRender").addEventListener("click", abortActiveDetonation);
 
-  $("btnRevAudioOnly").addEventListener("click", () => {
-    $("reverseWarnOverlay").classList.add("hidden");
-    state.reverseVideoSync = false;
-    $("cfgRevSyncVideo").checked = false;
-    refreshBuffsAndMeter();
-    triggerDetonation();
-  });
-  $("btnRevForceBoth").addEventListener("click", () => {
-    $("reverseWarnOverlay").classList.add("hidden");
-    if (state.currentFile) state.reverseForceApprovedForPath = state.currentFile.path;
-    triggerDetonation();
-  });
-
-  // Completion View (Strictly 3 Main Buttons + Capsule Drag-Out / Copy)
+  // Step 5: Completion View 3 Main Buttons (`Open File Location` | `Stack More Buffs` | `Done / New File`)
   $("btnOpenOutFolder").addEventListener("click", () => {
     playClickSfx();
     if (state.lastOutputPath) window.pywebview.api.open_output_location(state.lastOutputPath);
   });
-  $("btnStackBuff").addEventListener("click", async () => {
+  $("btnStackBuff").addEventListener("click", () => {
     playClickSfx();
-    if (!state.lastOutputPath) return;
-    const prevOut = state.lastOutputPath;
-    const info = await window.pywebview.api.load_file_by_path(prevOut, false, false);
-    if (info && info.ok) {
-      state.previousIntermediatePath = prevOut;
-      state.comboCount += 1;
-      applyLoadedMedia(info, false);
-      clearAllActiveEffects();
-      $("doneOverlay").classList.add("hidden");
-    }
+    executeStackMoreBuffs();
   });
   $("btnDoneBack").addEventListener("click", () => {
     playClickSfx();
-    $("doneOverlay").classList.add("hidden");
+    executeDoneNewFileReset();
   });
   $("btnCopyOutputFile").addEventListener("click", async (e) => {
     e.stopPropagation();
@@ -2385,9 +2732,11 @@ function bindAllEvents() {
     applyAppearance();
     await window.pywebview.api.update_settings({ ui_sfx: state.settings.ui_sfx });
   });
-  $("cfgRevSyncVideo").addEventListener("change", (e) => {
+  $("cfgRevSyncVideo").addEventListener("change", async (e) => {
     state.reverseVideoSync = e.target.checked;
+    state.settings.reverse_sync_video = state.reverseVideoSync;
     refreshBuffsAndMeter();
+    await window.pywebview.api.update_settings({ reverse_sync_video: state.reverseVideoSync });
   });
   $("cfgOutDirMode").addEventListener("change", async (e) => {
     state.settings.out_dir_mode = e.target.value;
@@ -2420,7 +2769,7 @@ function bindAllEvents() {
     if (res && res.ok) {
       state.recipes = res.recipes;
       renderAudioPresetsAndVault();
-      renderVaultList("video");
+      renderVideoPresetsAndVault();
       showToast(`Imported +${res.added}`);
     }
   });
@@ -2429,10 +2778,11 @@ function bindAllEvents() {
     if (res && res.ok) {
       state.recipes = res.recipes;
       state.selectedCustomAudioId = null;
-      state.selectedCustomVideoId = null;
       if (state.audioSource === "custom") state.audioSource = "none";
+      if (state.activeVideoPresetKind === "custom") resetVideoParamsToZero();
+      syncAllSliders();
       renderAudioPresetsAndVault();
-      renderVaultList("video");
+      renderVideoPresetsAndVault();
       refreshBuffsAndMeter();
     }
   });
@@ -2441,6 +2791,7 @@ function bindAllEvents() {
     if (res && res.ok) {
       state.settings = res.settings;
       state.locale = res.locale;
+      state.reverseVideoSync = state.settings.reverse_sync_video !== false;
       $("avatarImg").classList.add("hidden");
       $("avatarPlaceholder").classList.remove("hidden");
       syncSettingsControls();
@@ -2456,11 +2807,10 @@ function bindAllEvents() {
     const inInput = e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA");
 
     if (e.key === "Escape") {
-      await closeNormalPreviewModal();
+      await closeNormalPreviewModal(true);
       $("settingsBackdrop").classList.add("hidden");
       $("avatarModal").classList.add("hidden");
       $("saveRecipeOverlay").classList.add("hidden");
-      $("reverseWarnOverlay").classList.add("hidden");
       return;
     }
 
@@ -2472,7 +2822,7 @@ function bindAllEvents() {
       if (res && res.mode === "recipe" && res.ok) {
         state.recipes = res.recipes;
         renderAudioPresetsAndVault();
-        renderVaultList("video");
+        renderVideoPresetsAndVault();
         showToast(t("warnings.code_imported"));
       }
       return;
@@ -2500,6 +2850,8 @@ function syncSettingsControls() {
   $("cfgScanlineSelect").value = s.scanline;
   $("cfgNicknameInput").value = s.nickname || "";
   $("cfgUiSfx").checked = Boolean(s.ui_sfx);
+  $("cfgRevSyncVideo").checked = s.reverse_sync_video !== false;
+  state.reverseVideoSync = s.reverse_sync_video !== false;
   $("cfgOutDirMode").value = s.out_dir_mode || "same";
   $("cfgCustomDirRow").classList.toggle("hidden", s.out_dir_mode !== "custom");
   $("cfgCustomDirText").textContent = s.custom_out_dir || "";
@@ -2522,7 +2874,10 @@ async function bootCrustyV2() {
   state.locale = boot.locale;
   state.languages = boot.languages;
   state.presets = boot.presets;
-  state.defaults = boot.defaults;
+  if (Array.isArray(boot.video_presets) && boot.video_presets.length) {
+    state.videoPresets = boot.video_presets;
+  }
+  state.defaults = boot.defaults || state.defaults;
   state.ffmpeg = boot.ffmpeg;
 
   [$("topLangSelect"), $("cfgLangSelect")].forEach((sel) => {
@@ -2579,8 +2934,11 @@ window.__testHooks = {
     defaultTheme: state.settings.theme,
     hasNoBuiltinAvatarPhoto: $("avatarImg").classList.contains("hidden"),
     presetsCount: state.presets.length,
+    videoPresetsCount: state.videoPresets.length,
     has8BitRemnant: state.presets.some((p) => p.id.includes("bit8") || p.id.includes("8bit")),
     doneMainButtonsCount: document.querySelectorAll(".done-three-btns > button").length,
+    normalVideoHasSliders: document.querySelectorAll("#viewVideoQuick input[type='range']").length > 0,
+    toastPointerEvents: getComputedStyle($("toastPill")).pointerEvents,
     scrollOverflowY: document.documentElement.scrollHeight - window.innerHeight
   })
 };

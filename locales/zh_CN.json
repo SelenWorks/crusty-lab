@@ -5,10 +5,10 @@
     "native_name": "简体中文"
   },
   "app": {
-    "title": "包浆音效厂",
-    "version": "v2.0",
-    "title_audio_pro": "包浆音效厂 v2.0 · 音频专家模式",
-    "title_video_pro": "包浆音效厂 v2.0 · 画面专家模式",
+    "title": "CRUSTY LAB",
+    "version": "v2.1",
+    "title_audio_pro": "CRUSTY LAB v2.1 · 音频专家模式",
+    "title_video_pro": "CRUSTY LAB v2.1 · 画面专家模式",
     "add_avatar": "+ 添加头像",
     "default_badge": "首席炸音官",
     "drop_main": "拖入视频 / 音频，或点击选择",
@@ -20,7 +20,7 @@
     "tab_video": "画面",
     "mode_presets": "一键开炸",
     "mode_audio_lab": "音频炼丹房",
-    "mode_quick_ruin": "三连包浆",
+    "mode_quick_ruin": "一键画质",
     "mode_shredder": "画质粉碎机",
     "reverse": "倒放",
     "reverse_sync_video": "音画同步倒放",
@@ -71,7 +71,18 @@
     "advanced_params": "高级参数",
     "preview_modal_title": "3 秒包浆成品预览（40% 护耳安全音量）",
     "preview_dismiss_hint": "按 Esc 或点击空白关闭",
-    "close_settings_btn": "完成并收起设置"
+    "close_settings_btn": "完成并收起设置",
+    "cat_video_presets": "画质预设",
+    "advanced_active_fmt": "{label} ({n} 项已启用)",
+    "buff_video_preset_fmt": "画质: {name}",
+    "buff_custom_recipe_fmt": "私房: {name}",
+    "pro_sub_audio": "· 音频专家模式",
+    "pro_sub_video": "· 画面专家模式",
+    "buff_audio_lab_fmt": "音频精调 ({n}项)",
+    "buff_video_lab_fmt": "画质精调 ({n}项)",
+    "render_stage_slice": "正在 12s 无损切片...",
+    "render_stage_chunk_fmt": "正在倒放切片 {cur}/{total}...",
+    "render_stage_mux": "正在无损拼接与 48kHz AAC 封包..."
   },
   "presets": {
     "earrape": "极限炸音",
@@ -109,20 +120,28 @@
     "echo": "Echo (回声拖尾)",
     "tremolo": "Tremolo (电扇颤抖)",
     "pan": "Pan (左右乱甩)",
-    "phase_flip": "Phase Flip (左右反相发晕)"
+    "phase_flip": "Phase Flip (左右反相发晕)",
+    "lowpass": "Lowpass (水下闷罐低通)"
   },
   "video_params": {
     "deep_fry": "Deep Fry (炸成荧光焦糊)",
-    "blur": "Blur (祖传老片柔糊)",
-    "pixelate": "Pixelate (硬核方块马赛克)",
-    "bitrate": "Bitrate (压成色块涂抹)",
-    "fps_drop": "FPS Drop (砍成 PPT 卡顿)",
-    "stretch": "Stretch (横向拉宽压扁)",
-    "hue": "Hue (肤色拧成外星人)",
-    "glitch": "Glitch (红蓝重影拖尾)",
-    "invert": "Invert (阴间底片反色)",
+    "blur": "Blur (祖传柔糊)",
+    "pixelate": "Pixelate (像素马赛克)",
+    "bitrate": "Bitrate Starve (码率饥渴)",
+    "fps_drop": "FPS Drop (抽帧卡顿)",
+    "stretch": "Wide Stretch (宽屏拉伸)",
+    "hue": "Alien Hue (异形色相)",
+    "glitch": "RGB Glitch (RGB 错位)",
+    "invert": "Cursed Invert (阴间反色)",
     "flip": "Flip (上下倒立)",
-    "resolution": "Resolution (分辨率压扁糊化)"
+    "resolution": "Resolution (分辨率压扁糊化)",
+    "saturation": "Saturation (色彩饱和)",
+    "contrast_burn": "Contrast & Burn (对比焦糊)",
+    "bitrate_starve": "Bitrate Starve (码率饥渴)",
+    "wide_stretch": "Wide Stretch (宽屏拉伸)",
+    "alien_hue": "Alien Hue (异形色相)",
+    "rgb_glitch": "RGB Glitch (RGB 错位)",
+    "cursed_invert": "Cursed Invert (阴间反色)"
   },
   "levels": {
     "lv0": "LV.0 原生良民",
@@ -139,7 +158,7 @@
     "copied_toast": "文件已复制到剪贴板，切去微信/QQ直接 Ctrl+V 发送！",
     "open_folder": "打开文件位置",
     "stack_buff": "继续叠 Buff",
-    "back": "返回",
+    "back": "完成 / 换新片",
     "meta_fmt": "{size} · 耗时 {sec}s · 叠层 x{combo}"
   },
   "error": {
@@ -166,7 +185,16 @@
     "already_default": "当前已是默认参数",
     "params_reset": "参数已重置",
     "params_randomized": "🎲 已随机生成参数",
-    "already_original": "当前已是原画，先推滑块即可按住对比"
+    "already_original": "当前已是原画，先推滑块即可按住对比",
+    "disk_full": "磁盘空间不足，已安全拦截导出！",
+    "readonly_fallback_fmt": "目标目录只读，已自动保存至桌面：{name}",
+    "output_missing": "导出文件已被移动或删除",
+    "folder_not_supported": "不支持直接拖入文件夹，请拖入单个音视频文件",
+    "corrupted_or_empty": "文件为空（0 字节）或已损坏，无法解析",
+    "single_file_only": "当前仅支持单文件处理，已载入第一个有效素材",
+    "large_file_notice": "大文件导出耗时较长，建议先预览 3 秒效果",
+    "preview_timeout": "预览生成超过 15 秒超时，已安全终止",
+    "export_cancelled": "已取消导出并清理临时文件"
   },
   "avatar_modal": {
     "title": "自定义炸音官证件照",
@@ -180,7 +208,7 @@
     "save": "确认保存"
   },
   "settings": {
-    "title": "系统设置 // CONFIG",
+    "title": "系统设置",
     "sec_output": "输出与流水线设置",
     "out_dir_mode": "默认输出目录",
     "out_same": "原文件同目录",
@@ -274,12 +302,14 @@
     "light": "轻度包浆",
     "patina": "电子包浆",
     "mosaic": "像素糊脸",
-    "disaster": "高糊重灾"
+    "disaster": "高糊重灾",
+    "nokia_2008": "08年诺基亚",
+    "cctv_ghost": "监控鬼片"
   },
   "video_short": {
     "deep_fry": "油炸包浆",
-    "blur": "祖传柔糊",
-    "pixelate": "方块马赛克",
+    "blur": "柔糊",
+    "pixelate": "马赛克",
     "resolution": "低清像素",
     "bitrate": "烂码率",
     "fps_drop": "掉帧PPT",
@@ -287,6 +317,13 @@
     "hue": "外星变色",
     "glitch": "红蓝重影",
     "invert": "底片反色",
-    "flip": "上下倒立"
+    "flip": "上下倒立",
+    "saturation": "饱和度",
+    "contrast_burn": "对比焦糊",
+    "bitrate_starve": "码率饥渴",
+    "wide_stretch": "宽屏拉伸",
+    "alien_hue": "异形色相",
+    "rgb_glitch": "RGB错位",
+    "cursed_invert": "反色"
   }
 }

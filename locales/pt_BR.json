@@ -5,10 +5,10 @@
     "native_name": "Português (BR)"
   },
   "app": {
-    "title": "USINA DE FRITURA",
-    "version": "v2.0",
-    "title_audio_pro": "USINA DE FRITURA v2.0 · LAB DE ÁUDIO",
-    "title_video_pro": "USINA DE FRITURA v2.0 · TRITURADOR VISUAL",
+    "title": "CRUSTY LAB",
+    "version": "v2.1",
+    "title_audio_pro": "CRUSTY LAB v2.1 · LAB DE ÁUDIO",
+    "title_video_pro": "CRUSTY LAB v2.1 · LAB DE VÍDEO",
     "add_avatar": "+ ADD FOTO",
     "default_badge": "CHEFE ESTOURADOR",
     "drop_main": "Arraste vídeo / áudio aqui, ou clique para escolher",
@@ -20,7 +20,7 @@
     "tab_video": "VÍDEO",
     "mode_presets": "DETONAR RÁPIDO",
     "mode_audio_lab": "LAB DE ÁUDIO",
-    "mode_quick_ruin": "COMBO PIXELADO",
+    "mode_quick_ruin": "PRESETS VÍDEO",
     "mode_shredder": "TRITURADOR",
     "reverse": "REVERSO",
     "reverse_sync_video": "Reverso Áudio + Vídeo",
@@ -71,7 +71,18 @@
     "advanced_params": "PARÂMETROS AVANÇADOS",
     "preview_modal_title": "PRÉVIA DE 3s (VOLUME SEGURO 40%)",
     "preview_dismiss_hint": "Pressione Esc ou clique fora para fechar",
-    "close_settings_btn": "Fechar Configurações"
+    "close_settings_btn": "Fechar Configurações",
+    "cat_video_presets": "PRESETS",
+    "advanced_active_fmt": "{label} ({n} ativos)",
+    "buff_video_preset_fmt": "Vídeo: {name}",
+    "buff_custom_recipe_fmt": "Meu: {name}",
+    "pro_sub_audio": "· LAB DE ÁUDIO",
+    "pro_sub_video": "· LAB DE VÍDEO",
+    "buff_audio_lab_fmt": "LAB DE ÁUDIO ({n})",
+    "buff_video_lab_fmt": "LAB DE VÍDEO ({n})",
+    "render_stage_slice": "Fatiando segmentos de 12s...",
+    "render_stage_chunk_fmt": "Invertendo segmento {cur}/{total}...",
+    "render_stage_mux": "Unindo e codificando AAC 48kHz..."
   },
   "presets": {
     "earrape": "ESTOURA-TÍMPANO",
@@ -109,20 +120,28 @@
     "echo": "Echo (Rabo de Eco de Caverna)",
     "tremolo": "Tremolo (Hélice de Ventilador)",
     "pan": "Pan (Chicote Esquerda/Direita)",
-    "phase_flip": "Phase Flip (Inverter Fase Tonteante)"
+    "phase_flip": "Phase Flip (Inverter Fase Tonteante)",
+    "lowpass": "Lowpass (Corte Abafado)"
   },
   "video_params": {
-    "deep_fry": "Deep Fry (Fritura Radioativa Neon)",
-    "blur": "Blur (Miopia de Tekpix 2005)",
-    "pixelate": "Pixelate (Mosaico Quadradão Duro)",
-    "bitrate": "Bitrate (Sopa Borrada de Blocos)",
-    "fps_drop": "FPS Drop (Travadeira de PowerPoint)",
-    "stretch": "Stretch (Rebaixado e Alargado)",
-    "hue": "Hue (Pele Verde de ET)",
-    "glitch": "Glitch (Fantasma Vermelho/Azul)",
-    "invert": "Invert (Negativo Assombrado)",
+    "deep_fry": "Deep Fry (Fritura Radioativa)",
+    "blur": "Blur (Miopia de Tekpix)",
+    "pixelate": "Pixelate (Mosaico Quadradão)",
+    "bitrate": "Bitrate Starve (Sopa de Blocos)",
+    "fps_drop": "FPS Drop (Travadeira de PPT)",
+    "stretch": "Wide Stretch (Esticado Largo)",
+    "hue": "Alien Hue (Pele Verde de ET)",
+    "glitch": "RGB Glitch (Fantasma RGB)",
+    "invert": "Cursed Invert (Negativo Assombrado)",
     "flip": "Flip (De Cabeça pra Baixo)",
-    "resolution": "Resolution (Esmagar Resolução)"
+    "resolution": "Resolution (Esmagar Resolução)",
+    "saturation": "Saturation (Saturação de Cor)",
+    "contrast_burn": "Contrast & Burn (Contraste Torrado)",
+    "bitrate_starve": "Bitrate Starve (Fome de Bitrate)",
+    "wide_stretch": "Wide Stretch (Esticado Largo)",
+    "alien_hue": "Alien Hue (Tom de ET)",
+    "rgb_glitch": "RGB Glitch (Fantasma RGB)",
+    "cursed_invert": "Cursed Invert (Negativo Maldito)"
   },
   "levels": {
     "lv0": "LV.0 Mídia Inocente",
@@ -139,7 +158,7 @@
     "copied_toast": "Arquivo copiado! Vá no chat e mande Ctrl+V!",
     "open_folder": "Abrir Local do Arquivo",
     "stack_buff": "Acumular Mais Buffs",
-    "back": "Voltar",
+    "back": "Pronto / Novo",
     "meta_fmt": "{size} · {sec}s · Combo x{combo}"
   },
   "error": {
@@ -166,7 +185,16 @@
     "already_default": "Os parâmetros já estão no padrão",
     "params_reset": "Parâmetros zerados",
     "params_randomized": "🎲 Parâmetros aleatórios gerados!",
-    "already_original": "Já está no original — mova um controle para comparar"
+    "already_original": "Já está no original — mova um controle para comparar",
+    "disk_full": "Espaço em disco insuficiente para exportar!",
+    "readonly_fallback_fmt": "Pasta somente leitura — salvo na Área de Trabalho: {name}",
+    "output_missing": "O arquivo exportado foi movido ou excluído.",
+    "folder_not_supported": "Pastas não são suportadas — solte um arquivo de vídeo ou áudio.",
+    "corrupted_or_empty": "O arquivo está vazio (0 bytes) ou corrompido.",
+    "single_file_only": "Modo de arquivo único: primeiro clipe válido carregado.",
+    "large_file_notice": "Arquivo grande detectado — teste primeiro na prévia de 3s.",
+    "preview_timeout": "Tempo limite da prévia esgotado (15s).",
+    "export_cancelled": "Exportação cancelada."
   },
   "avatar_modal": {
     "title": "CRACHÁ DO OPERADOR",
@@ -180,7 +208,7 @@
     "save": "Salvar Crachá"
   },
   "settings": {
-    "title": "CONFIGURAÇÕES // SYSTEM",
+    "title": "CONFIGURAÇÕES",
     "sec_output": "SAÍDA E PIPELINE",
     "out_dir_mode": "Pasta de Saída",
     "out_same": "Mesma pasta do arquivo original",
@@ -274,7 +302,9 @@
     "light": "Fritura Leve",
     "patina": "Mofo Digital",
     "mosaic": "Cara Pixelada",
-    "disaster": "Ruína Total"
+    "disaster": "Ruína Total",
+    "nokia_2008": "Nokia 2008",
+    "cctv_ghost": "CCTV Assombrada"
   },
   "video_short": {
     "deep_fry": "Fritura",
@@ -287,6 +317,13 @@
     "hue": "Cor de ET",
     "glitch": "Glitch",
     "invert": "Negativo",
-    "flip": "Virar"
+    "flip": "Virar",
+    "saturation": "Saturação",
+    "contrast_burn": "Contraste",
+    "bitrate_starve": "Bitrate",
+    "wide_stretch": "Esticado",
+    "alien_hue": "Cor de ET",
+    "rgb_glitch": "RGB Glitch",
+    "cursed_invert": "Negativo"
   }
 }

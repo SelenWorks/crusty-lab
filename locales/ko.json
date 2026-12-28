@@ -5,10 +5,10 @@
     "native_name": "한국어"
   },
   "app": {
-    "title": "전자찌든때 공방",
-    "version": "v2.0",
-    "title_audio_pro": "전자찌든때 공방 v2.0 · 오디오 연단방",
-    "title_video_pro": "전자찌든때 공방 v2.0 · 화질 분쇄기",
+    "title": "CRUSTY LAB",
+    "version": "v2.1",
+    "title_audio_pro": "CRUSTY LAB v2.1 · 오디오 랩",
+    "title_video_pro": "CRUSTY LAB v2.1 · 비디오 랩",
     "add_avatar": "+ 프로필 추가",
     "default_badge": "수석 고막폭격기",
     "drop_main": "영상 / 오디오를 끌어다 놓거나 클릭해서 선택",
@@ -20,7 +20,7 @@
     "tab_video": "화면",
     "mode_presets": "원클릭 폭격",
     "mode_audio_lab": "오디오 연단방",
-    "mode_quick_ruin": "3연속 화질구지",
+    "mode_quick_ruin": "원클릭 화질",
     "mode_shredder": "화질 분쇄기",
     "reverse": "역재생",
     "reverse_sync_video": "영상+음성 동시 역재생",
@@ -71,7 +71,18 @@
     "advanced_params": "고급 파라미터",
     "preview_modal_title": "3초 미리보기 (40% 안전 볼륨)",
     "preview_dismiss_hint": "Esc 키 또는 바깥 영역을 클릭해 닫기",
-    "close_settings_btn": "설정 닫기"
+    "close_settings_btn": "설정 닫기",
+    "cat_video_presets": "화질 프리셋",
+    "advanced_active_fmt": "{label} ({n}개 켜짐)",
+    "buff_video_preset_fmt": "화질: {name}",
+    "buff_custom_recipe_fmt": "비급: {name}",
+    "pro_sub_audio": "· 오디오 랩",
+    "pro_sub_video": "· 비디오 랩",
+    "buff_audio_lab_fmt": "오디오 정밀조정 ({n})",
+    "buff_video_lab_fmt": "화질 정밀조정 ({n})",
+    "render_stage_slice": "12초 구간 분할 중...",
+    "render_stage_chunk_fmt": "구간 역재생 중 {cur}/{total}...",
+    "render_stage_mux": "무손실 병합 및 48kHz AAC 인코딩 중..."
   },
   "presets": {
     "earrape": "극한 고막파괴",
@@ -109,20 +120,28 @@
     "echo": "Echo (동굴 메아리 잔향)",
     "tremolo": "Tremolo (선풍기 날개 떨림)",
     "pan": "Pan (좌우 정신없이 흔들기)",
-    "phase_flip": "Phase Flip (좌우 반전 뇌절)"
+    "phase_flip": "Phase Flip (좌우 반전 뇌절)",
+    "lowpass": "Lowpass (물속 먹먹함 로우패스)"
   },
   "video_params": {
-    "deep_fry": "Deep Fry (형광 기름에 바싹 튀김)",
+    "deep_fry": "Deep Fry (형광 기름 튀김)",
     "blur": "Blur (2000년대 뿌연 렌즈)",
     "pixelate": "Pixelate (네모네모 깍두기 모자이크)",
-    "bitrate": "Bitrate (색번짐 뭉개기 압축)",
-    "fps_drop": "FPS Drop (PPT 슬라이드 뚝뚝 끊김)",
-    "stretch": "Stretch (옆으로 넓적하게 누르기)",
-    "hue": "Hue (외계인 피부색 비틀기)",
-    "glitch": "Glitch (빨강파랑 잔상 어긋남)",
-    "invert": "Invert (공포영화 필름 반전)",
-    "flip": "Flip (위아래 거꾸로 뒤집기)",
-    "resolution": "Resolution (해상도 깍두기 압축)"
+    "bitrate": "Bitrate Starve (비트레이트 기아)",
+    "fps_drop": "FPS Drop (PPT 슬라이드 끊김)",
+    "stretch": "Wide Stretch (가로 늘리기)",
+    "hue": "Alien Hue (외계 색조)",
+    "glitch": "RGB Glitch (RGB 잔상)",
+    "invert": "Cursed Invert (필름 반전)",
+    "flip": "Flip (위아래 뒤집기)",
+    "resolution": "Resolution (해상도 압축)",
+    "saturation": "Saturation (채도 폭주 / 탈색)",
+    "contrast_burn": "Contrast & Burn (대비 바싹 태우기)",
+    "bitrate_starve": "Bitrate Starve (비트레이트 기아 압축)",
+    "wide_stretch": "Wide Stretch (가로 넓적 늘리기)",
+    "alien_hue": "Alien Hue (외계인 색조 비틀기)",
+    "rgb_glitch": "RGB Glitch (RGB 색수차 잔상)",
+    "cursed_invert": "Cursed Invert (공포 필름 반전)"
   },
   "levels": {
     "lv0": "LV.0 순수 원본",
@@ -139,7 +158,7 @@
     "copied_toast": "파일이 복사되었습니다! 메신저에서 바로 Ctrl+V 하세요!",
     "open_folder": "파일 위치 열기",
     "stack_buff": "버프 계속 중첩",
-    "back": "돌아가기",
+    "back": "완료 / 새 파일",
     "meta_fmt": "{size} · {sec}초 소요 · 중첩 x{combo}"
   },
   "error": {
@@ -166,7 +185,16 @@
     "already_default": "이미 기본 파라미터 상태입니다",
     "params_reset": "파라미터가 초기화되었습니다",
     "params_randomized": "🎲 랜덤 파라미터 생성 완료",
-    "already_original": "현재 원본 화면입니다. 슬라이더를 조절한 뒤 비교하세요"
+    "already_original": "현재 원본 화면입니다. 슬라이더를 조절한 뒤 비교하세요",
+    "disk_full": "디스크 여유 공간이 부족하여 내보내기를 차단했습니다!",
+    "readonly_fallback_fmt": "폴더가 읽기 전용이라 바탕화면에 저장했습니다: {name}",
+    "output_missing": "내보낸 파일이 외부에서 이동되었거나 삭제되었습니다",
+    "folder_not_supported": "폴더는 지원하지 않습니다. 단일 영상/오디오 파일을 넣어주세요",
+    "corrupted_or_empty": "빈 파일(0바이트)이거나 손상된 미디어 파일입니다",
+    "single_file_only": "현재 단일 파일만 지원하여 첫 번째 유효 파일을 불러왔습니다",
+    "large_file_notice": "대용량 파일은 내보내기가 오래 걸릴 수 있으니 3초 미리보기를 먼저 써보세요",
+    "preview_timeout": "미리보기 생성 시간 초과(15초)로 안전하게 중단했습니다",
+    "export_cancelled": "내보내기가 취소되었습니다"
   },
   "avatar_modal": {
     "title": "요원 프로필 사진 편집",
@@ -180,7 +208,7 @@
     "save": "저장하기"
   },
   "settings": {
-    "title": "시스템 설정 // CONFIG",
+    "title": "시스템 설정",
     "sec_output": "출력 및 파이프라인",
     "out_dir_mode": "기본 저장 경로",
     "out_same": "원본 파일과 같은 폴더",
@@ -274,7 +302,9 @@
     "light": "살짝 찌든맛",
     "patina": "전자 찌든때",
     "mosaic": "깍두기 폭격",
-    "disaster": "말기 화질구지"
+    "disaster": "말기 화질구지",
+    "nokia_2008": "08년 폴더폰",
+    "cctv_ghost": "공포 CCTV"
   },
   "video_short": {
     "deep_fry": "기름튀김",
@@ -287,6 +317,13 @@
     "hue": "외계색감",
     "glitch": "색수차",
     "invert": "필름반전",
-    "flip": "상하반전"
+    "flip": "상하반전",
+    "saturation": "채도",
+    "contrast_burn": "대비태움",
+    "bitrate_starve": "저비트",
+    "wide_stretch": "가로늘림",
+    "alien_hue": "외계색감",
+    "rgb_glitch": "RGB글리치",
+    "cursed_invert": "필름반전"
   }
 }

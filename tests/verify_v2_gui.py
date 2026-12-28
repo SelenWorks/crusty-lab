@@ -1,34 +1,36 @@
 # -*- coding: utf-8 -*-
 """
-CRUSTY LAB v2.0 (Ultimate Polish) — Comprehensive Live GUI Verification Suite
+CRUSTY LAB v2.1 — Live WebView2 GUI & 8-Point End-to-End Regression Verification Suite
 Covers:
-1. Cold-start defaults (EN, Stealth Obsidian, neutral + ADD ID, 24 presets, 3 done buttons)
-2. Global Shared Mode (NORMAL 460x700 <-> PRO LAB 760x700) + Fixed Top-Left Window Anchor + Zero Domain Tab Drift
-3. Single-Source-of-Truth State Sync (Normal preset -> Pro mix-and-match -> Audio Lab slider auto-claims capsule) & Mode-Linked Blind Box
-4. Pro Mode Right Column Zero First-Screen Scroll (default collapsed secondary drawers)
-5. Video Normal 4 Quick-Tier Buttons + Normal 3s A+V Popover Preview & Esc temp cleanup + Shredder 3s Dynamic Video Loop & cleanup
-6. 0ms Instant File Probe Feedback (`__onMediaProbeStart` -> `__onMediaProbeReady`)
-7. All 7 Languages x 4 Stacked Buffs: Zero Capsule `×` Clipping, Localized Video Capsule Names, RU `ЗВУКОВУХА В ДЫМУ`, PT-BR Single-Line `DETONAR!`
-8. All 5 Skins Contrast, Custom Avatar Cropper, Spacious Settings Drawer, & Live Detonation + Clipboard File Paste Roundtrip
+1. Cold-Start Redlines: EN default (zero CJK leak!), Stealth Obsidian, + ADD ID, 24 audio presets, 6 symmetric video presets (0 sliders in Normal Video), 3 Done buttons (`Done / New File`).
+2. Matrix #1 (Live GUI): Export -> `Done / New File` complete eject -> re-load same clip & export `(1)` non-overwrite -> 3x consecutive `Stack More Buffs` (`_BUFFx2`, `_BUFFx3`, `_BUFFx4`) -> all 3 previews alive after export -> external delete before `Stack More Buffs` graceful Toast & reset!
+3. Matrix #2 (Live GUI): 5 consecutive `<0.25s` async preview race interruptions (`Done / New File`, new file load, mode switch, export) -> zero false error modal/Toast, zero stuck button state!
+4. Matrix #4 (Live GUI): Locked `460x700` <-> `760x700` top-left anchor; Pro Video 6+ params + folded drawer `(N active)` badge + expanded ScrollArea smooth scroll; Normal Mode single-line horizontal scroll buff strip (no multi-line overflow), `Clear All`, Normal Video `Random` always picks a different preset, top-centered singleton click-through Toast (`pointer-events: none`)!
+5. Matrix #7 & #8 (Live GUI): Folder / 0-byte / 3-file drop security Toasts preserving loaded clip; legacy v2.0 `deep_fry` `CRUSTY2-V:` share code import; 7 languages & 5 skins full check!
 """
 
 from __future__ import annotations
 
+import base64
 import ctypes
 from ctypes import wintypes
+import json
 import os
+import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
+import zlib
 from PIL import ImageGrab
 
-sys.path.insert(0, r"C:\Users\34199\.gemini\antigravity\scratch\CrustyLab")
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, PROJECT_ROOT)
 
 import webview
-from crusty_engine import cleanup_own_temp_dir, get_pid_temp_dir, init_temp_janitor
+from crusty_engine import PROC_MANAGER, cleanup_own_temp_dir, find_binaries, init_temp_janitor
 from main import (
-    EXPERT_WIDTH,
     NORMAL_WIDTH,
     WINDOW_HEIGHT,
     CrustyV2Api,
@@ -37,7 +39,8 @@ from main import (
 )
 from user_store import SUPPORTED_LANGS, SUPPORTED_THEMES, UserStore, get_resource_path
 
-SHOT_DIR = r"C:\Users\34199\.gemini\antigravity\brain\361d5835-7de3-41f5-a410-75aaa082f5b1\scratch"
+SHOT_DIR = r"C:\Users\34199\.gemini\antigravity\brain\848f3fde-d4a0-4ffe-bba0-5f0e374caef4\scratch"
+os.makedirs(SHOT_DIR, exist_ok=True)
 
 
 def grab_window(hwnd: int):
@@ -45,6 +48,12 @@ def grab_window(hwnd: int):
     if ctypes.windll.user32.GetWindowRect(hwnd, ctypes.byref(rect)):
         return ImageGrab.grab(bbox=(rect.left, rect.top, rect.right, rect.bottom), all_screens=True)
     return None
+
+
+def get_win_rect(hwnd: int) -> tuple[int, int, int, int]:
+    rect = wintypes.RECT()
+    ctypes.windll.user32.GetWindowRect(hwnd, ctypes.byref(rect))
+    return (rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top)
 
 
 def parse_rgb(css_color: str) -> tuple[int, int, int]:
@@ -59,22 +68,43 @@ def rel_luminance(rgb: tuple[int, int, int]) -> float:
     return 0.2126 * ch(rgb[0]) + 0.7152 * ch(rgb[1]) + 0.0722 * ch(rgb[2])
 
 
-def get_win_rect(hwnd: int) -> tuple[int, int, int, int]:
-    rect = wintypes.RECT()
-    ctypes.windll.user32.GetWindowRect(hwnd, ctypes.byref(rect))
-    return (rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top)
+def wait_until(win: webview.Window, js_expr: str, timeout_s: float = 8.0) -> bool:
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        if win.evaluate_js(f"Boolean({js_expr})"):
+            return True
+        time.sleep(0.08)
+    return False
 
 
 def main() -> None:
     init_temp_janitor()
-    tmp_udata = tempfile.mkdtemp(prefix="crusty_v2_polish_udata_")
+    ff = find_binaries()["ffmpeg"]
+    tmp_root = tempfile.mkdtemp(prefix="crusty_v21_gui_")
+    tmp_udata = os.path.join(tmp_root, "udata")
+    media_dir = os.path.join(tmp_root, "media")
+    os.makedirs(media_dir, exist_ok=True)
+
+    # Create a crisp 1.6s test video clip for live GUI export & stacking
+    clip_a = os.path.join(media_dir, "victim.mp4")
+    subprocess.run(
+        [
+            ff, "-hide_banner", "-loglevel", "error", "-y",
+            "-f", "lavfi", "-i", "testsrc2=duration=1.6:size=640x360:rate=24",
+            "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=1.6",
+            "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", clip_a,
+        ],
+        check=True,
+    )
+
     store = UserStore(base_dir=tmp_udata)
     api = CrustyV2Api(store)
     ui_app = create_ui_app(store)
     icon_path = get_resource_path(os.path.join("assets", "icon.ico"))
 
     win = webview.create_window(
-        title="CRUSTY LAB v2.0",
+        title="CRUSTY LAB v2.1",
         url=ui_app,
         js_api=api,
         width=NORMAL_WIDTH,
@@ -93,369 +123,424 @@ def main() -> None:
     def runner() -> None:
         try:
             setup_window_handlers(win, api, None)
-            for _ in range(50):
-                if win.evaluate_js("Boolean(window.__crustyBooted)"):
-                    break
-                time.sleep(0.1)
+            assert wait_until(win, "window.__crustyBooted", 6.0), "UI failed to boot"
             time.sleep(0.25)
             hwnd = win.native.Handle.ToInt32()
 
-            # 1. Cold-Start Defaults
+            # ---- 1. Cold-Start Redlines & Default EN Zero-CJK Check (Matrix #8) ----
             snap = win.evaluate_js("window.__testHooks.getDiagnosticSnapshot()")
             assert snap["defaultLang"] == "en"
             assert snap["defaultTheme"] == "obsidian"
             assert snap["hasNoBuiltinAvatarPhoto"] is True
-            assert snap["presetsCount"] == 24 and snap["has8BitRemnant"] is False
+            assert snap["presetsCount"] == 24 and snap["videoPresetsCount"] == 6
+            assert snap["has8BitRemnant"] is False
             assert snap["doneMainButtonsCount"] == 3
-            print("[PASS] 1. Cold-start redlines verified (EN, Obsidian, + ADD ID, 24 presets, 3 done buttons)")
+            assert snap["normalVideoHasSliders"] is False, "Normal Video tab must NOT have sliders in v2.1!"
+            assert snap["toastPointerEvents"] == "none", "Toast must be click-through (pointer-events: none)!"
 
-            # 2. Global Shared Mode + Fixed Top-Left Window Anchor + Zero Coordinate Drift Across AUDIO <-> VIDEO
+            visible_en_text = win.evaluate_js(
+                """
+                (() => {
+                  const clone = document.body.cloneNode(true);
+                  clone.querySelectorAll('#topLangSelect, #cfgLangSelect').forEach(el => el.remove());
+                  return clone.innerText || clone.textContent;
+                })()
+                """
+            )
+            assert not re.findall(r"[\u4e00-\u9fff]", visible_en_text), f"CJK found in default EN UI: {visible_en_text}"
+            assert "Done / New File" in win.evaluate_js("document.getElementById('btnDoneBack').textContent")
+            print("[PASS] 1. Cold-start redlines, symmetric 6-preset Normal Video (0 sliders), & pure EN default verified!")
+
+            # ---- 2. Matrix #4: Locked Anchor, Symmetric Normal Video Random, Pro Badge & ScrollArea, Single-Line Buffs, Singleton Top Toast ----
             x0, y0, w0, h0 = get_win_rect(hwnd)
-            tab_y_norm_audio = win.evaluate_js("document.querySelector('.domain-tabs').getBoundingClientRect().top")
-            mode_x_norm = win.evaluate_js("document.getElementById('globalModeSwitch').getBoundingClientRect().left")
-
-            # Switch AUDIO -> VIDEO in Normal Mode: window & header coordinates must be 100% motionless!
             win.evaluate_js("document.getElementById('tabDomainVideo').click()")
             time.sleep(0.15)
-            x1, y1, w1, h1 = get_win_rect(hwnd)
-            tab_y_norm_video = win.evaluate_js("document.querySelector('.domain-tabs').getBoundingClientRect().top")
-            assert (x0, y0, w0, h0) == (x1, y1, w1, h1), "Normal AUDIO<->VIDEO changed window rect!"
-            assert abs(tab_y_norm_audio - tab_y_norm_video) < 0.5, "Domain tab Y drifted in Normal Mode!"
-
-            # Switch Global Mode NORMAL -> PRO LAB: top-left (X, Y) anchor MUST stay 100% fixed!
-            win.evaluate_js("document.getElementById('btnGlobalPro').click()")
-            time.sleep(0.25)
-            xp1, yp1, wp1, hp1 = get_win_rect(hwnd)
-            w_pro_inner = win.evaluate_js("window.innerWidth")
-            mode_x_pro = win.evaluate_js("document.getElementById('globalModeSwitch').getBoundingClientRect().left")
-            assert (xp1, yp1) == (x0, y0), f"Top-left window anchor jumped! {(x0, y0)} -> {(xp1, yp1)}"
-            assert 750 <= w_pro_inner <= 770
-            assert abs(mode_x_norm - mode_x_pro) < 1.0, "Global mode switch button X coordinate drifted!"
-
-            # Switch VIDEO <-> AUDIO inside Pro Mode: window rect & first-screen zero scroll check!
-            scroll_video_pro = win.evaluate_js(
-                "(() => { const c = document.querySelector('#viewVideoShredder .expert-right-col'); return c.scrollHeight - c.clientHeight; })()"
-            )
-            assert scroll_video_pro <= 2, f"Shredder first screen has unwanted scrollbar: {scroll_video_pro}"
-
-            win.evaluate_js("document.getElementById('tabDomainAudio').click()")
-            time.sleep(0.15)
-            xp2, yp2, wp2, hp2 = get_win_rect(hwnd)
-            assert (xp1, yp1, wp1, hp1) == (xp2, yp2, wp2, hp2), "Pro VIDEO<->AUDIO changed window rect!"
-            scroll_audio_pro = win.evaluate_js(
-                "(() => { const c = document.querySelector('#viewAudioLab .expert-right-col'); return c.scrollHeight - c.clientHeight; })()"
-            )
-            assert scroll_audio_pro <= 2, f"Audio Lab first screen has unwanted scrollbar: {scroll_audio_pro}"
-
-            # Switch back to Normal Mode -> verify anchor still locked at (x0, y0)
-            win.evaluate_js("document.getElementById('btnGlobalNormal').click()")
-            time.sleep(0.25)
-            xn, yn, wn, hn = get_win_rect(hwnd)
-            assert (xn, yn, wn, hn) == (x0, y0, w0, h0), f"got {(xn, yn, wn, hn)} vs {(x0, y0, w0, h0)}"
-            print("[PASS] 2. Global Normal/Pro mode, locked top-left anchor, zero tab drift, and Pro first-screen zero-scroll verified!")
-
-            # 3. Single-Source-of-Truth State Sync & Mode-Linked Blind Box
-            win.evaluate_js("window.__testHooks.setLang('zh_CN')")
-            time.sleep(0.15)
-            # Select 整蛊 -> 晕车过山车 (sickness) in Normal Mode
-            win.evaluate_js(
-                """
-                (() => {
-                  document.getElementById('catBtnCursed').click();
-                  const btns = [...document.querySelectorAll('.preset-keycap')];
-                  const target = btns.find(b => b.textContent.includes('晕车'));
-                  target.click();
-                })()
-                """
-            )
-            assert win.evaluate_js("window.__testHooks.getState().selectedPresetId") == "sickness"
-            assert "晕车过山车" in win.evaluate_js("document.getElementById('buffCapsules').textContent")
-
-            # Enter Pro Mode -> verify `晕车过山车` buff is preserved!
-            win.evaluate_js("document.getElementById('btnGlobalPro').click()")
-            time.sleep(0.2)
-            assert "晕车过山车" in win.evaluate_js("document.getElementById('buffCapsules').textContent")
-
-            # Drag an Audio Lab slider -> verify audio capsule immediately switches to `音频炼丹房` (no fighting!)
-            win.evaluate_js(
-                """
-                (() => {
-                  const r = document.querySelector('#audioPrimarySliders .hw-range');
-                  r.value = '18';
-                  r.dispatchEvent(new Event('input'));
-                })()
-                """
-            )
-            caps_txt = win.evaluate_js("document.getElementById('buffCapsules').textContent")
-            assert "音频炼丹房" in caps_txt and "晕车过山车" not in caps_txt
-            assert win.evaluate_js("window.__testHooks.getState().audioSource") == "lab"
-
-            # Mode-Linked Blind Box: in Pro Mode -> rolls `lab` + `shredder`
-            win.evaluate_js("document.getElementById('btnBlindBox').click()")
-            time.sleep(0.15)
-            st_pro_bb = win.evaluate_js("({ a: window.__testHooks.getState().audioSource, v: window.__testHooks.getState().videoSource })")
-            assert st_pro_bb["a"] == "lab" and st_pro_bb["v"] == "shredder"
-
-            # Switch to Normal Mode & click Blind Box -> rolls `preset` + `quick`
-            win.evaluate_js("document.getElementById('btnGlobalNormal').click()")
-            time.sleep(0.2)
-            win.evaluate_js("document.getElementById('btnBlindBox').click()")
-            time.sleep(0.15)
-            st_norm_bb = win.evaluate_js("({ a: window.__testHooks.getState().audioSource, v: window.__testHooks.getState().videoSource })")
-            assert st_norm_bb["a"] == "preset" and st_norm_bb["v"] == "quick"
-            print("[PASS] 3. Single-Source-of-Truth preset/lab handoff & Normal/Pro Blind Box synchronization verified!")
-
-            # 4. 0ms Instant Probing Feedback + Built-in Demo + Video Normal 4 Quick-Tier Buttons
-            win.evaluate_js("window.__onMediaProbeStart({ filename: '巨型测试视频.mp4' })")
-            assert win.evaluate_js("!document.getElementById('dzProbingView').classList.contains('hidden')") is True
-            assert win.evaluate_js("document.getElementById('topStatusLed').classList.contains('probing')") is True
-
-            win.evaluate_js("document.getElementById('btnLoadDemo').click()")
-            for _ in range(50):
-                if win.evaluate_js("Boolean(window.__testHooks.getState().currentFile)"):
-                    break
-                time.sleep(0.1)
-            assert win.evaluate_js("document.getElementById('dzProbingView').classList.contains('hidden')") is True
-
-            # Switch to Video Normal & click Quick Tier #3 (`像素糊脸` -> mosaic: deep_fry=44, blur=8, pixelate=78)
-            win.evaluate_js("document.getElementById('tabDomainVideo').click()")
-            time.sleep(0.15)
-            win.evaluate_js("document.getElementById('btnTierMosaic').click()")
-            time.sleep(0.1)
-            qr = win.evaluate_js("window.__testHooks.getState().quickRuin")
-            sh_sync = win.evaluate_js("window.__testHooks.getState().shredder")
-            assert qr["pixelate"] == 78 and qr["deep_fry"] == 44 and qr["blur"] == 8
-            assert sh_sync["pixelate"] == 78 and sh_sync["resolution"] == 78 and sh_sync["deep_fry"] == 44 and sh_sync["blur"] == 8
             im_vnorm = grab_window(hwnd)
             if im_vnorm:
-                im_vnorm.save(os.path.join(SHOT_DIR, "polish_video_normal.png"))
+                im_vnorm.save(os.path.join(SHOT_DIR, "v21_video_normal_symmetric.png"))
 
-            # Verify Bidirectional Normal <-> Pro Video Sync + Left CRT Degraded Preview!
-            win.evaluate_js("document.getElementById('btnGlobalPro').click()")
-            for _ in range(40):
-                src_now = win.evaluate_js("document.getElementById('videoPreviewImg').getAttribute('src') || ''")
-                if "preview_shred.jpg" in src_now:
-                    break
-                time.sleep(0.1)
-            pro_slider_vals = win.evaluate_js(
-                "[...document.querySelectorAll('#videoPrimarySliders .hw-val-input')].map(el => el.value)"
-            )
-            assert pro_slider_vals[:3] == ["44%", "8%", "78%"], f"Pro video sliders desynced: {pro_slider_vals}"
-            assert "preview_shred.jpg" in win.evaluate_js("document.getElementById('videoPreviewImg').getAttribute('src') || ''")
+            # Normal Video Random: click 6 times -> every single click must pick a DIFFERENT preset!
+            prev_vp = win.evaluate_js("window.__testHooks.getState().activeVideoPreset")
+            for _ in range(6):
+                win.evaluate_js("document.getElementById('btnQuickVideoRandom').click()")
+                time.sleep(0.06)
+                cur_vp = win.evaluate_js("window.__testHooks.getState().activeVideoPreset")
+                assert cur_vp and cur_vp != prev_vp, f"Normal Video Random repeated preset: {prev_vp} -> {cur_vp}"
+                prev_vp = cur_vp
 
-            # Remove Pixelate capsule via bottom `×` -> must zero BOTH Pro slider and Normal Quick Ruin!
-            win.evaluate_js(
+            # Verify Top-Centered Singleton Click-Through Toast
+            toast_diag = win.evaluate_js(
                 """
                 (() => {
-                  const pill = [...document.querySelectorAll('.buff-pill')].find(p => p.textContent.includes('78%'));
-                  pill.querySelector('.buff-pill-x').click();
+                  const t = document.getElementById('toastPill');
+                  const r = t.getBoundingClientRect();
+                  return {
+                    count: document.querySelectorAll('.toast-pill').length,
+                    visible: !t.classList.contains('hidden'),
+                    top: r.top,
+                    pe: getComputedStyle(t).pointerEvents
+                  };
                 })()
                 """
             )
-            time.sleep(0.15)
-            assert win.evaluate_js("window.__testHooks.getState().quickRuin.pixelate") == 0
-            assert win.evaluate_js("window.__testHooks.getState().shredder.pixelate") == 0
+            assert toast_diag["count"] == 1 and toast_diag["visible"]
+            assert 20 <= toast_diag["top"] <= 80, f"Toast must be top-centered, got top={toast_diag['top']}"
+            assert toast_diag["pe"] == "none"
 
-            # Test Pro Mode bottom-left Save/Reset/Random feedback (no silent no-ops when at defaults!)
-            win.evaluate_js("document.getElementById('btnVideoReset').click()")
-            time.sleep(0.15)
-            win.evaluate_js("document.getElementById('btnVideoSave').click()")
-            time.sleep(0.1)
-            assert win.evaluate_js("document.getElementById('saveRecipeOverlay').classList.contains('hidden')") is True
-            assert "请先调节" in win.evaluate_js("document.getElementById('toastPill').textContent")
+            # Verify 1 clean preset capsule in bottom buff bar `[📺 Video: <Preset> ×]`
+            pills_preset = win.evaluate_js("[...document.querySelectorAll('.buff-pill')].map(el => el.textContent)")
+            assert len(pills_preset) == 1 and "Video:" in pills_preset[0], f"Expected 1 clean preset pill, got {pills_preset}"
 
-            # Test Pro Mode bottom dock `▶ 合成预览 3秒` button & taller popover + Esc hint!
-            win.evaluate_js("document.getElementById('btnVideoRandom').click()")
-            time.sleep(0.15)
-            pro_combo_btn_info = win.evaluate_js(
-                """
-                (() => {
-                  const b = document.getElementById('btnNormalPreview3s');
-                  const r = b.getBoundingClientRect();
-                  return { txt: b.textContent, visible: r.width > 60 && r.height > 30 };
-                })()
-                """
-            )
-            assert pro_combo_btn_info["visible"] and "合成预览" in pro_combo_btn_info["txt"], f"Missing Pro combo preview btn: {pro_combo_btn_info}"
-            win.evaluate_js("document.getElementById('btnNormalPreview3s').click()")
-            for _ in range(60):
-                if win.evaluate_js("!document.getElementById('normalPreviewVideo').classList.contains('hidden')"):
-                    break
-                time.sleep(0.1)
-            pop_check = win.evaluate_js(
-                """
-                ({
-                  playing: !document.getElementById('normalPreviewVideo').classList.contains('hidden'),
-                  stageH: document.getElementById('popoverVideoStage').getBoundingClientRect().height,
-                  hint: document.getElementById('lblPreviewDismissHint').textContent
-                })
-                """
-            )
-            assert pop_check["playing"] and pop_check["stageH"] >= 300, f"Popover stage check failed: {pop_check}"
-            assert "Esc" in pop_check["hint"], f"Popover Esc hint missing: {pop_check}"
-            win.evaluate_js("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))")
-            time.sleep(0.25)
-            assert win.evaluate_js("document.getElementById('normalPreviewModal').classList.contains('hidden')") is True
-
-            # Return to Normal Mode for Normal 3s Popover & Shredder 3s Dynamic Loop checks
-            win.evaluate_js("document.getElementById('btnGlobalNormal').click()")
-            time.sleep(0.2)
-            win.evaluate_js("document.getElementById('btnTierMosaic').click()")
-            time.sleep(0.1)
-
-            # 5. Normal Mode 3s A+V Popover Preview & Esc Cleanup + Shredder 3s Dynamic Loop & Cleanup
-            win.evaluate_js("document.getElementById('btnNormalPreview3s').click()")
-            for _ in range(60):
-                playing = win.evaluate_js("!document.getElementById('normalPreviewVideo').classList.contains('hidden')")
-                if playing:
-                    break
-                time.sleep(0.1)
-            assert win.evaluate_js("!document.getElementById('normalPreviewVideo').classList.contains('hidden')") is True
-            # Press Escape to close popover & clean temp file
-            win.evaluate_js("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))")
-            time.sleep(0.25)
-            assert win.evaluate_js("document.getElementById('normalPreviewModal').classList.contains('hidden')") is True
-            assert not any(f.startswith("preview_dyn3s_") for f in os.listdir(get_pid_temp_dir()))
-
-            # Switch to Pro Video Shredder & test 3s Dynamic Video Loop + Hold Original
+            # Switch to Pro Mode (760x700) -> verify top-left anchor locked!
             win.evaluate_js("document.getElementById('btnGlobalPro').click()")
-            time.sleep(0.3)
-            win.evaluate_js("document.getElementById('btnVideoRandom').click()")
-            time.sleep(0.15)
-            win.evaluate_js("document.getElementById('btnShredPreview3s').click()")
-            for _ in range(60):
-                if win.evaluate_js("window.__testHooks.getState().isShredDynamicPlaying"):
-                    break
-                time.sleep(0.1)
-            assert win.evaluate_js("window.__testHooks.getState().isShredDynamicPlaying") is True
-            im_vpro = grab_window(hwnd)
-            if im_vpro:
-                im_vpro.save(os.path.join(SHOT_DIR, "polish_shredder_pro.png"))
+            time.sleep(0.25)
+            xp, yp, _wp, _hp = get_win_rect(hwnd)
+            assert (xp, yp) == (x0, y0), f"Top-left anchor drifted: {(x0, y0)} -> {(xp, yp)}"
 
-            # Moving any Shredder slider immediately stops 3s dynamic preview and cleans temp MP4s!
+            # Activate 7 parameters (including 3 folded advanced params) & drag a slider -> activeVideoPreset becomes null!
             win.evaluate_js(
                 """
                 (() => {
+                  const st = window.__testHooks.getState();
+                  Object.assign(st.videoParams, st.defaults.video_params);
+                  st.videoParams.saturation = 70;
+                  st.videoParams.contrast_burn = 66;
+                  st.videoParams.pixelate = 54;
+                  st.videoParams.fps_drop = 48;
+                  st.videoParams.bitrate_starve = 72;
+                  st.videoParams.blur = 40;
+                  st.videoParams.rgb_glitch = 58;
+                  st.videoParams.cursed_invert = true;
                   const r = document.querySelector('#videoPrimarySliders .hw-range');
-                  r.value = '50';
+                  r.value = '70';
                   r.dispatchEvent(new Event('input'));
                 })()
                 """
             )
-            time.sleep(0.25)
-            assert win.evaluate_js("window.__testHooks.getState().isShredDynamicPlaying") is False
-            assert not any(f.startswith("preview_dyn3s_") for f in os.listdir(get_pid_temp_dir()))
-            print("[PASS] 4 & 5. 0ms probing, 4 Quick Tiers, Normal 3s Popover Preview, and Shredder 3s Dynamic Loop + temp cleanup verified!")
+            time.sleep(0.15)
+            adv_badge_txt = win.evaluate_js("document.getElementById('lblAdvancedVideo').textContent")
+            assert "(4 active)" in adv_badge_txt, f"Expected '(4 active)' badge on collapsed drawer, got: {adv_badge_txt}"
+            assert win.evaluate_js("window.__testHooks.getState().activeVideoPreset") is None
 
-            # 6. All 7 Languages x Stacked Buffs Anti-Clip Verification + RU Uppercase + PT-BR Single-Line DETONAR!
-            win.evaluate_js("document.getElementById('btnGlobalNormal').click()")
-            time.sleep(0.2)
-            # Stack Preset + Reverse + all 3 Quick Ruin sliders (5 capsules simultaneously!)
-            win.evaluate_js(
+            # First verify collapsed first-screen has ZERO scroll
+            collapsed_overflow = win.evaluate_js(
+                "(() => { const c = document.querySelector('#viewVideoShredder .expert-right-col'); return c.scrollHeight - c.clientHeight; })()"
+            )
+            assert collapsed_overflow <= 2, f"Collapsed Pro Video has unwanted scrollbar: {collapsed_overflow}"
+
+            # Expand Advanced drawer -> verify ScrollArea scrolls smoothly without overflowing main window!
+            win.evaluate_js("document.getElementById('btnToggleVideoAdv').click()")
+            time.sleep(0.15)
+            scroll_diag = win.evaluate_js(
                 """
                 (() => {
-                  document.getElementById('tabDomainAudio').click();
-                  document.getElementById('catBtnCursed').click();
-                  document.querySelectorAll('.preset-keycap')[2].click(); // broken_dac -> ЗВУКОВУХА В ДЫМУ in RU
-                  if (!window.__testHooks.getState().reverseAudio) document.getElementById('toggleReverse').click();
-                  document.getElementById('btnTierDisaster').click();
+                  const col = document.querySelector('#viewVideoShredder .expert-right-col');
+                  col.scrollTo({ top: col.scrollHeight, behavior: 'instant' });
+                  const lastItem = col.querySelector('#videoAdvSliders').lastElementChild;
+                  const colRect = col.getBoundingClientRect();
+                  const lastRect = lastItem.getBoundingClientRect();
+                  return {
+                    scrollH: col.scrollHeight,
+                    clientH: col.clientHeight,
+                    scrollTop: col.scrollTop,
+                    bottomFullyVisible: lastRect.bottom <= colRect.bottom + 2,
+                    winOverflow: document.documentElement.scrollHeight - window.innerHeight
+                  };
                 })()
                 """
             )
+            assert scroll_diag["bottomFullyVisible"] and scroll_diag["winOverflow"] <= 2, f"ScrollArea diag failed: {scroll_diag}"
+            im_vpro = grab_window(hwnd)
+            if im_vpro:
+                im_vpro.save(os.path.join(SHOT_DIR, "v21_video_pro_expanded_scroll.png"))
+
+            # Switch back to Normal Mode (460x700) -> confirm symmetric single localized summary pill `VIDEO LAB (8)` in single-line strip!
+            win.evaluate_js("document.getElementById('btnGlobalNormal').click()")
+            time.sleep(0.25)
+            norm_buff_diag = win.evaluate_js(
+                """
+                (() => {
+                  const strip = document.querySelector('.buff-strip-row');
+                  const caps = document.getElementById('buffCapsules');
+                  const texts = [...document.querySelectorAll('.buff-pill')].map(el => el.textContent);
+                  return {
+                    pillCount: texts.length,
+                    texts,
+                    stripH: strip.getBoundingClientRect().height,
+                    capsH: caps.getBoundingClientRect().height,
+                    winOverflow: document.documentElement.scrollHeight - window.innerHeight
+                  };
+                })()
+                """
+            )
+            assert norm_buff_diag["pillCount"] == 1 and "VIDEO LAB (8)" in norm_buff_diag["texts"][0], (
+                f"Expected 1 symmetric VIDEO LAB (8) summary pill, got {norm_buff_diag}"
+            )
+            assert norm_buff_diag["stripH"] <= 30 and norm_buff_diag["capsH"] <= 30 and norm_buff_diag["winOverflow"] <= 2
+
+            # Test Clear All (`#btnClearBuffs`)
+            win.evaluate_js("document.getElementById('btnClearBuffs').click()")
+            time.sleep(0.1)
+            assert win.evaluate_js("document.querySelectorAll('.buff-pill').length") == 0
+            print("[PASS] 2. Matrix #4 locked anchor, Normal Random non-repeat, `(4 active)` drawer badge, ScrollArea, symmetric `VIDEO LAB (8)` single-line footer & singleton top Toast verified!")
+
+            # ---- 3. Matrix #1: Post-Export Eject, Duplicate `(1)`, 3x Consecutive `Stack More Buffs`, Post-Export Previews, & Deleted Output Fallback ----
+            info_a = api.load_file_by_path(clip_a)
+            win.evaluate_js(f"window.__onMediaProbeReady({json.dumps(info_a)})")
             time.sleep(0.15)
+
+            # Arm preset & export #1 -> `victim_CRUSTY.mp4`
+            win.evaluate_js("document.getElementById('tabDomainAudio').click()")
+            time.sleep(0.08)
+            win.evaluate_js("document.querySelector('#audioPresetGrid .preset-keycap').click()")
+            win.evaluate_js("document.getElementById('btnDetonate').click()")
+            assert wait_until(win, "!document.getElementById('doneOverlay').classList.contains('hidden')", 12.0)
+            out1_name = win.evaluate_js("document.getElementById('doneFilenameText').textContent")
+            assert out1_name == "victim_CRUSTY.mp4", f"Expected victim_CRUSTY.mp4, got {out1_name}"
+
+            # Click `Done / New File` (`#btnDoneBack`) -> verify complete reset (`currentFile === null`, empty dropzone, 0 buffs, AND empty flat waveform baseline)!
+            win.evaluate_js("document.getElementById('btnDoneBack').click()")
+            assert wait_until(win, "window.__testHooks.getState().currentFile === null", 3.0)
+            assert win.evaluate_js("!document.getElementById('dzEmptyView').classList.contains('hidden')") is True
+            assert win.evaluate_js("document.querySelectorAll('.buff-pill').length") == 0
+            assert win.evaluate_js("Boolean(window.__testHooks.getState().scopeIsEmptyBaseline)") is True, (
+                "Waveform scopeCanvas did not reset to empty baseline after Done / New File!"
+            )
+
+            # Reload same `victim.mp4` & export again -> must produce `victim_CRUSTY(1).mp4` (never overwrite!)
+            info_a2 = api.load_file_by_path(clip_a)
+            win.evaluate_js(f"window.__onMediaProbeReady({json.dumps(info_a2)})")
+            time.sleep(0.1)
+            win.evaluate_js("document.querySelector('#audioPresetGrid .preset-keycap').click()")
+            win.evaluate_js("document.getElementById('btnDetonate').click()")
+            assert wait_until(win, "!document.getElementById('doneOverlay').classList.contains('hidden')", 12.0)
+            out1_dup = win.evaluate_js("document.getElementById('doneFilenameText').textContent")
+            assert out1_dup == "victim_CRUSTY(1).mp4", f"Expected victim_CRUSTY(1).mp4, got {out1_dup}"
+
+            # Consecutively click `Stack More Buffs` 3 times -> `_BUFFx2.mp4`, `_BUFFx3.mp4`, `_BUFFx4.mp4`!
+            for expected_tag in ("victim_BUFFx2.mp4", "victim_BUFFx3.mp4", "victim_BUFFx4.mp4"):
+                win.evaluate_js("document.getElementById('btnStackBuff').click()")
+                assert wait_until(win, "document.getElementById('doneOverlay').classList.contains('hidden')", 4.0)
+                assert wait_until(win, "Boolean(window.__testHooks.getState().currentFile)", 4.0)
+                # Test preview works without deadlocking after stacking!
+                win.evaluate_js("document.querySelector('#audioPresetGrid .preset-keycap').click()")
+                win.evaluate_js("document.getElementById('btnNormalPreview3s').click()")
+                assert wait_until(win, "window.__testHooks.getState().isAudioPreviewPlaying", 6.0)
+                win.evaluate_js("document.getElementById('btnNormalPreview3s').click()")
+                time.sleep(0.1)
+                # Export stacked layer
+                win.evaluate_js("document.getElementById('btnDetonate').click()")
+                assert wait_until(win, "!document.getElementById('doneOverlay').classList.contains('hidden')", 12.0)
+                got_name = win.evaluate_js("document.getElementById('doneFilenameText').textContent")
+                assert got_name == expected_tag, f"Expected {expected_tag}, got {got_name}"
+
+            # Externally delete `victim_BUFFx4.mp4`, then click `Stack More Buffs` -> graceful Toast & eject reset!
+            last_out_p = win.evaluate_js("window.__testHooks.getState().lastOutputPath")
+            os.remove(last_out_p)
+            win.evaluate_js("document.getElementById('btnStackBuff').click()")
+            assert wait_until(win, "window.__testHooks.getState().currentFile === null", 4.0)
+            toast_missing = win.evaluate_js("document.getElementById('toastPill').textContent")
+            assert "moved or deleted" in toast_missing, f"Missing deleted-file toast: {toast_missing}"
+            print("[PASS] 3. Matrix #1 Done/New File eject, `(1)` non-overwrite, 3x `_BUFFx2..4`, post-export previews & external-delete guard verified!")
+
+            # ---- 4. Matrix #2: 5 Consecutive `<0.25s` Async Race Interruptions ----
+            info_race = api.load_file_by_path(clip_a)
+            win.evaluate_js(f"window.__onMediaProbeReady({json.dumps(info_race)})")
+            win.evaluate_js("document.getElementById('tabDomainVideo').click()")
+            time.sleep(0.1)
+            win.evaluate_js("document.querySelector('#videoPresetGrid .preset-keycap').click()")
+
+            for round_i in range(5):
+                # Trigger 3s A+V popover preview, then interrupt 80ms later!
+                win.evaluate_js("document.getElementById('btnNormalPreview3s').click()")
+                time.sleep(0.08)
+                if round_i % 2 == 0:
+                    win.evaluate_js("document.getElementById('btnClearBuffs').click()")
+                    win.evaluate_js("document.querySelector('#videoPresetGrid .preset-keycap').click()")
+                else:
+                    ir = api.load_file_by_path(clip_a)
+                    win.evaluate_js(f"window.__onMediaProbeReady({json.dumps(ir)})")
+                time.sleep(0.12)
+                assert win.evaluate_js("document.getElementById('errorOverlay').classList.contains('hidden')") is True
+                t_now = win.evaluate_js("document.getElementById('toastPill').textContent")
+                assert "timed out" not in t_now.lower() and "failed" not in t_now.lower(), f"False error toast on race #{round_i}: {t_now}"
+            print("[PASS] 4. Matrix #2 five consecutive <0.25s async preview race interruptions passed with zero false errors!")
+
+            # ---- 5. Matrix #7 & #8: Security Drop Guards, Legacy v2.0 Share Code Import, 7 Locales & 5 Skins ----
+            cur_loaded_path = win.evaluate_js("window.__testHooks.getState().currentFile.path")
+            api._dispatch_dropped_or_pasted_paths([media_dir])  # Drop folder -> rejected, currentFile preserved!
+            time.sleep(0.1)
+            assert win.evaluate_js("window.__testHooks.getState().currentFile.path") == cur_loaded_path
+            assert "Folders" in win.evaluate_js("document.getElementById('toastPill').textContent")
+
+            # Multi-file drop -> picks first valid & shows single-file notice
+            clip_b = os.path.join(media_dir, "victim2.mp4")
+            shutil.copy2(clip_a, clip_b)
+            api._dispatch_dropped_or_pasted_paths([clip_a, clip_b])
+            assert wait_until(win, "!window.__testHooks.getState().isProbing", 5.0)
+            assert "Single-file" in win.evaluate_js("document.getElementById('toastPill').textContent")
+
+            # Legacy v2.0 `CRUSTY2-V:` share code import into UI
+            legacy_blob = json.dumps({"n": "OldV2Fry", "p": {"deep_fry": 76, "bitrate": 58}}).encode("utf-8")
+            legacy_code = "CRUSTY2-V:" + base64.urlsafe_b64encode(zlib.compress(legacy_blob, 9)).decode("ascii").rstrip("=")
+            imp = api.import_share_code(legacy_code)
+            assert imp["ok"] and imp["entry"]["params"]["saturation"] == 76 and imp["entry"]["params"]["contrast_burn"] == 76
+
+            # Check Lowpass slider min=250..20000, max out ALL 21 Pro Audio/Video params + Reverse while in zh_CN, then hot-switch all 7 languages!
+            lowpass_bounds = win.evaluate_js(
+                """
+                (() => {
+                  const el = document.querySelector('#audioAdvSliders input.hw-range[data-param-key="lowpass"]');
+                  return el ? { min: el.min, max: el.max } : null;
+                })()
+                """
+            )
+            assert lowpass_bounds == {"min": "250", "max": "20000"}, f"Expected Lowpass 250..20000, got {lowpass_bounds}"
+
+            # First switch to zh_CN & load file so mascot gets a Chinese quote, then max out all 21 Pro Audio & Video params + Reverse
+            win.evaluate_js("window.__testHooks.setLang('zh_CN')")
+            time.sleep(0.12)
+            info_i18n = api.load_file_by_path(clip_a)
+            win.evaluate_js(f"window.__onMediaProbeReady({json.dumps(info_i18n)})")
+            time.sleep(0.1)
+            win.evaluate_js(
+                """
+                (() => {
+                  const st = window.__testHooks.getState();
+                  Object.assign(st.audioLab, {
+                    gain: 60, bass: 40, pitch: 2.0, speed: 2.0,
+                    treble: 35, lowpass: 250, crush: 100, echo: 1000,
+                    tremolo: 40, pan: 15, phase_flip: true
+                  });
+                  st.audioSource = 'lab';
+                  st.selectedPresetId = null;
+                  Object.assign(st.videoParams, {
+                    saturation: 100, contrast_burn: 100, pixelate: 100, fps_drop: 100,
+                    bitrate_starve: 100, blur: 100, wide_stretch: 100, alien_hue: 100,
+                    rgb_glitch: 100, cursed_invert: true
+                  });
+                  st.activeVideoPreset = null;
+                  st.activeVideoPresetKind = null;
+                  st.reverseAudio = true;
+                })()
+                """
+            )
+            with open(os.path.join(get_resource_path("locales"), "ja.json"), "r", encoding="utf-8") as jfp:
+                ja_dict = json.load(jfp)
 
             for lc in SUPPORTED_LANGS:
                 win.evaluate_js(f"window.__testHooks.setLang('{lc}')")
-                time.sleep(0.15)
-                diag = win.evaluate_js(
+                time.sleep(0.14)
+                d_lc = win.evaluate_js(
                     """
                     (() => {
+                      const strip = document.querySelector('.buff-strip-row');
+                      const caps = document.getElementById('buffCapsules');
                       const pills = [...document.querySelectorAll('.buff-pill')];
                       const xOk = pills.every(p => {
                         const x = p.querySelector('.buff-pill-x');
-                        const pr = p.getBoundingClientRect();
-                        const xr = x.getBoundingClientRect();
-                        return xr.width >= 12 && xr.right <= pr.right + 1;
+                        return x.getBoundingClientRect().right <= p.getBoundingClientRect().right + 1;
                       });
-                      const launchBtn = document.getElementById('btnDetonate');
-                      const launchSpan = document.getElementById('lblLaunchBtn');
-                      const meterEl = document.getElementById('meterLabelText');
-                      const dacTxt = [...document.querySelectorAll('.preset-keycap')].map(b => b.textContent);
+                      const btn = document.getElementById('btnDetonate');
                       return {
+                        docTitle: document.title,
+                        brandTitle: document.getElementById('brandTitleText').textContent,
+                        speech: document.getElementById('speechText').textContent,
+                        settingsTitle: document.getElementById('lblSettingsTitle').textContent,
+                        buffText: caps.innerText || caps.textContent,
                         pillCount: pills.length,
-                        pillTexts: pills.map(p => p.textContent),
-                        xOk: xOk,
-                        launchTxt: launchSpan.textContent,
-                        launchOverflows: launchBtn.scrollWidth > launchBtn.clientWidth + 2,
-                        meterOverflows: meterEl.scrollWidth > meterEl.clientWidth + 2,
-                        dacList: dacTxt,
-                        winOverflow: document.documentElement.scrollHeight - window.innerHeight
+                        stripH: strip.getBoundingClientRect().height,
+                        xOk,
+                        btnOverflow: btn.scrollWidth > btn.clientWidth + 2,
+                        winOverflow: document.documentElement.scrollHeight - window.innerHeight,
+                        rawKeyLeak: /(?:app|warnings|video_params|quick_presets)\\.[a-z_]+/.test(document.body.innerText)
                       };
                     })()
                     """
                 )
-                assert diag["pillCount"] >= 4 and diag["xOk"] is True, f"Capsule × clipped in {lc}: {diag}"
-                assert not diag["launchOverflows"], f"Launch button overflowed in {lc}: {diag['launchTxt']}"
-                assert not diag["meterOverflows"], f"Destruction meter label truncated in {lc}!"
-                assert diag["winOverflow"] <= 2, f"Window overflow in {lc}"
+                assert d_lc["docTitle"] == "CRUSTY LAB v2.1" and d_lc["brandTitle"] == "CRUSTY LAB v2.1", (
+                    f"Brand title mismatch in {lc}: {d_lc}"
+                )
+                assert "//" not in d_lc["settingsTitle"], f"Hardcoded '// SYSTEM' remnant in {lc}: {d_lc['settingsTitle']}"
+                assert d_lc["pillCount"] == 3 and d_lc["stripH"] <= 30, f"Footer wrapped or uncollapsed in {lc}: {d_lc}"
+                assert "Saturation" not in d_lc["buffText"] and "RGB Glitch" not in d_lc["buffText"] and "Bitrate" not in d_lc["buffText"], (
+                    f"Raw English param keys leaked into footer in {lc}: {d_lc['buffText']}"
+                )
+                if lc in ("en", "ko", "es", "ru", "pt_BR"):
+                    combined = f"{d_lc['speech']} | {d_lc['settingsTitle']} | {d_lc['buffText']}"
+                    han_matches = re.findall(r"[\u4e00-\u9fff]", combined)
+                    assert len(han_matches) == 0, f"Chinese characters leaked in foreign locale {lc}: {han_matches} in {combined}"
+                elif lc == "ja":
+                    assert d_lc["speech"] in ja_dict["quotes"]["loaded"], f"Stale non-Japanese mascot quote in ja: {d_lc['speech']}"
+                    assert d_lc["settingsTitle"] == ja_dict["settings"]["title"]
+                    assert "オーディオ調整" in d_lc["buffText"] and "ビデオ調整" in d_lc["buffText"]
+                assert d_lc["xOk"] and not d_lc["btnOverflow"] and d_lc["winOverflow"] <= 2 and not d_lc["rawKeyLeak"], f"Locale {lc} failed UI check: {d_lc}"
 
-                if lc == "ru":
-                    assert "ЗВУКОВУХА В ДЫМУ" in diag["dacList"], f"RU uppercase fix missing: {diag['dacList']}"
-                    assert not any("Deep Fry" in s or "Pixelate" in s for s in diag["pillTexts"]), f"Unlocalized video pill in RU: {diag['pillTexts']}"
-                if lc == "pt_BR":
-                    assert diag["launchTxt"] == "DETONAR!", f"Expected DETONAR! in PT-BR, got {diag['launchTxt']}"
-                if lc == "zh_CN":
-                    assert any("油炸包浆" in s for s in diag["pillTexts"]), f"ZH video pill not localized: {diag['pillTexts']}"
-
-            print("[PASS] 6. All 7 languages verified: 0 capsule `×` clipping, localized video pills, RU `ЗВУКОВУХА В ДЫМУ`, PT-BR `DETONAR!`, 0 meter overflow!")
-
-            # 7. Capture Settings Drawer Breathing-Room Screenshot & Run Live Detonation + Clipboard File Roundtrip
-            win.evaluate_js("window.__testHooks.setLang('zh_CN')")
-            time.sleep(0.15)
-            win.evaluate_js("document.getElementById('btnOpenSettings').click()")
-            time.sleep(0.2)
-            im_cfg = grab_window(hwnd)
-            if im_cfg:
-                im_cfg.save(os.path.join(SHOT_DIR, "polish_settings_drawer.png"))
-            win.evaluate_js("document.getElementById('btnCloseSettingsBottom').click()")
-            time.sleep(0.15)
-
-            # Skin contrast check
             for th in SUPPORTED_THEMES:
                 win.evaluate_js(f"window.__testHooks.setTheme('{th}')")
-                time.sleep(0.1)
+                time.sleep(0.08)
                 fg = win.evaluate_js("getComputedStyle(document.querySelector('.preset-keycap')).color")
                 lum = rel_luminance(parse_rgb(fg))
+                assert (lum < 0.15) if th == "silver" else (lum > 0.65)
                 if th == "silver":
-                    assert lum < 0.15
-                else:
-                    assert lum > 0.65
-            win.evaluate_js("window.__testHooks.setTheme('obsidian')")
+                    silver_diag = win.evaluate_js(
+                        """
+                        (() => {
+                          const avBg = getComputedStyle(document.querySelector('.avatar-screen')).backgroundColor;
+                          const secCol = getComputedStyle(document.querySelector('.cfg-sec-title')).color;
+                          return { avBg, secCol };
+                        })()
+                        """
+                    )
+                    assert silver_diag["avBg"] in ("rgba(0, 0, 0, 0)", "transparent"), (
+                        f"Light skin avatar screen should be transparent, got {silver_diag['avBg']}"
+                    )
+                    assert rel_luminance(parse_rgb(silver_diag["secCol"])) <= 0.12, (
+                        f"Light skin settings subheading contrast too weak: {silver_diag['secCol']}"
+                    )
 
-            # Detonate & verify Done view + Copy File to Clipboard
-            win.evaluate_js("document.getElementById('btnDetonate').click()")
-            for _ in range(80):
-                if win.evaluate_js("!document.getElementById('doneOverlay').classList.contains('hidden')"):
-                    break
-                time.sleep(0.1)
-            assert win.evaluate_js("!document.getElementById('doneOverlay').classList.contains('hidden')") is True
-            win.evaluate_js("document.getElementById('btnCopyOutputFile').click()")
-            time.sleep(0.2)
+            # Final empty-state waveform pixel verification after Done / New File reset
+            win.evaluate_js("window.__testHooks.switchGlobalMode('pro')")
+            win.evaluate_js("window.__testHooks.switchDomain('audio')")
+            time.sleep(0.15)
             win.evaluate_js("document.getElementById('btnDoneBack').click()")
+            assert wait_until(win, "window.__testHooks.getState().currentFile === null", 3.0)
+            wave_empty_ok = win.evaluate_js(
+                """
+                (() => {
+                  const cv = document.getElementById('scopeCanvas');
+                  const ctx = cv.getContext('2d');
+                  // Sample row y=60 (between clip line y=38 and baseline midY=102.6, avoiding grid lines y=44,66,88)
+                  const row = ctx.getImageData(0, 60, cv.width, 1).data;
+                  let bright = 0;
+                  for (let x = 0; x < cv.width; x++) {
+                    if (x % 24 === 0) continue; // skip faint grid verticals
+                    const i = x * 4;
+                    if (row[i] > 180 && row[i+3] > 100) bright++;
+                  }
+                  return bright === 0 && Boolean(window.__testHooks.getState().scopeIsEmptyBaseline);
+                })()
+                """
+            )
+            assert wave_empty_ok is True, "Leftover waveform curve remained on scopeCanvas after Done / New File reset!"
 
-            pasted = api.paste_from_clipboard()
-            assert pasted.get("mode") == "probing"
-            print("[PASS] 7. All 5 skins, spacious settings drawer, detonation, and async clipboard file paste verified!")
-
+            print("[PASS] 5. v2.1.1 7-language zero-Chinese hot-swap, single-line summary footer, Lowpass 250Hz, light skin polish & empty waveform baseline verified!")
             results["ok"] = True
         finally:
+            api.shutdown_all_workers()
             win.destroy()
 
     webview.start(func=runner, gui="edgechromium", http_server=True, icon=icon_path)
+    PROC_MANAGER.kill_all_procs()
     cleanup_own_temp_dir()
-    shutil.rmtree(tmp_udata, ignore_errors=True)
+    shutil.rmtree(tmp_root, ignore_errors=True)
+    tl = subprocess.run(
+        ["tasklist", "/FI", "IMAGENAME eq ffmpeg.exe", "/NH"],
+        capture_output=True, text=True, check=False,
+    )
+    assert "ffmpeg.exe" not in tl.stdout.lower(), f"Residual ffmpeg.exe after GUI exit: {tl.stdout}"
     assert results["ok"] is True
-    print("\n=== ALL v2.0 ULTIMATE POLISH GUI & 7-LANGUAGE TESTS PASSED 100% ===")
+    print("\n=== ALL CRUSTY LAB v2.1.1 LIVE GUI & 8+5 MATRIX TESTS PASSED 100% ===")
 
 
 if __name__ == "__main__":

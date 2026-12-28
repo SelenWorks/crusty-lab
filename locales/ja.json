@@ -5,10 +5,10 @@
     "native_name": "日本語"
   },
   "app": {
-    "title": "爆音ガビガビ工場",
-    "version": "v2.0",
-    "title_audio_pro": "爆音ガビガビ工場 v2.0 · 音響錬金モード",
-    "title_video_pro": "爆音ガビガビ工場 v2.0 · 画質粉砕モード",
+    "title": "CRUSTY LAB",
+    "version": "v2.1",
+    "title_audio_pro": "CRUSTY LAB v2.1 · オーディオラボ",
+    "title_video_pro": "CRUSTY LAB v2.1 · ビデオラボ",
     "add_avatar": "+ ID写真追加",
     "default_badge": "主任爆音技師",
     "drop_main": "動画・音声をドロップ、またはクリックで選択",
@@ -20,7 +20,7 @@
     "tab_video": "映像",
     "mode_presets": "一発爆破",
     "mode_audio_lab": "音響錬金ラボ",
-    "mode_quick_ruin": "三連ガビガビ",
+    "mode_quick_ruin": "一発ガビ画質",
     "mode_shredder": "画質シュレッダー",
     "reverse": "逆再生",
     "reverse_sync_video": "映像も一緒に逆再生",
@@ -71,7 +71,18 @@
     "advanced_params": "詳細パラメータ",
     "preview_modal_title": "3秒ガビガビ試写（安全音量 40%）",
     "preview_dismiss_hint": "Esc キーまたは枠外クリックで閉じる",
-    "close_settings_btn": "設定を閉じる"
+    "close_settings_btn": "設定を閉じる",
+    "cat_video_presets": "画質プリセット",
+    "advanced_active_fmt": "{label} ({n}件有効)",
+    "buff_video_preset_fmt": "画質: {name}",
+    "buff_custom_recipe_fmt": "秘伝: {name}",
+    "pro_sub_audio": "· オーディオラボ",
+    "pro_sub_video": "· ビデオラボ",
+    "buff_audio_lab_fmt": "オーディオ調整 ({n})",
+    "buff_video_lab_fmt": "ビデオ調整 ({n})",
+    "render_stage_slice": "12秒チャンクに分割中...",
+    "render_stage_chunk_fmt": "チャンク逆再生中 {cur}/{total}...",
+    "render_stage_mux": "シームレス結合 & 48kHz AAC出力中..."
   },
   "presets": {
     "earrape": "音割れポッター極",
@@ -109,20 +120,28 @@
     "echo": "Echo (残響びよーん)",
     "tremolo": "Tremolo (扇風機ビブラート)",
     "pan": "Pan (左右ぶん回し)",
-    "phase_flip": "Phase Flip (位相反転でめまい)"
+    "phase_flip": "Phase Flip (位相反転でめまい)",
+    "lowpass": "Lowpass (水中こもりローパス)"
   },
   "video_params": {
-    "deep_fry": "Deep Fry (蛍光ギラギラ二度揚げ)",
+    "deep_fry": "Deep Fry (蛍光二度揚げ)",
     "blur": "Blur (平成初期ピンボケ)",
     "pixelate": "Pixelate (角張りドットモザイク)",
-    "bitrate": "Bitrate (ブロックノイズ泥沼化)",
+    "bitrate": "Bitrate Starve (低ビットレート泥沼)",
     "fps_drop": "FPS Drop (紙芝居カクカク化)",
-    "stretch": "Stretch (横伸び潰れアスペクト)",
-    "hue": "Hue (宇宙人肌色シフト)",
-    "glitch": "Glitch (赤青色ズレ残像)",
-    "invert": "Invert (ホラーネガ反転)",
+    "stretch": "Wide Stretch (横伸び潰れ)",
+    "hue": "Alien Hue (宇宙人色相シフト)",
+    "glitch": "RGB Glitch (赤青色ズレ残像)",
+    "invert": "Cursed Invert (ホラーネガ反転)",
     "flip": "Flip (天地逆さま)",
-    "resolution": "Resolution (解像度ガビガビ圧縮)"
+    "resolution": "Resolution (解像度ガビガビ圧縮)",
+    "saturation": "Saturation (彩度ブースト / 脱色)",
+    "contrast_burn": "Contrast & Burn (焦げ付きコントラスト)",
+    "bitrate_starve": "Bitrate Starve (低ビットレート泥沼)",
+    "wide_stretch": "Wide Stretch (横伸び潰れ)",
+    "alien_hue": "Alien Hue (宇宙人色相シフト)",
+    "rgb_glitch": "RGB Glitch (赤青色ズレ残像)",
+    "cursed_invert": "Cursed Invert (ホラーネガ反転)"
   },
   "levels": {
     "lv0": "LV.0 善良な原盤",
@@ -139,7 +158,7 @@
     "copied_toast": "ファイルをコピーしました！そのまま Ctrl+V で貼り付け送信可能！",
     "open_folder": "保存先を開く",
     "stack_buff": "さらに重ね掛け",
-    "back": "戻る",
+    "back": "完了 / 別ファイル",
     "meta_fmt": "{size} · {sec}秒 · コンボ x{combo}"
   },
   "error": {
@@ -166,7 +185,16 @@
     "already_default": "すでに初期設定値です",
     "params_reset": "パラメータをリセットしました",
     "params_randomized": "🎲 ランダム生成しました",
-    "already_original": "現在すでに元画像です。スライダーを動かして比較できます"
+    "already_original": "現在すでに元画像です。スライダーを動かして比較できます",
+    "disk_full": "ディスク空き容量不足のため書き出しを中止しました！",
+    "readonly_fallback_fmt": "保存先が読み取り専用のためデスクトップに保存しました: {name}",
+    "output_missing": "書き出しファイルが外部で移動または削除されました",
+    "folder_not_supported": "フォルダは非対応です。動画・音声ファイルをドロップしてください",
+    "corrupted_or_empty": "空ファイル（0バイト）または破損したメディアです",
+    "single_file_only": "単一ファイル処理のみ対応・最初の有効な素材を読み込みました",
+    "large_file_notice": "大容量ファイルです。書き出し前に3秒プレビューでの確認をおすすめします",
+    "preview_timeout": "プレビュー生成がタイムアウト（15秒）しました",
+    "export_cancelled": "書き出しをキャンセルしました"
   },
   "avatar_modal": {
     "title": "カスタム技師IDカード作成",
@@ -180,7 +208,7 @@
     "save": "保存する"
   },
   "settings": {
-    "title": "システム設定 // CONFIG",
+    "title": "システム設定",
     "sec_output": "出力・パイプライン設定",
     "out_dir_mode": "出力先フォルダ",
     "out_same": "元ファイルと同じ場所",
@@ -274,7 +302,9 @@
     "light": "ちょい揚げ",
     "patina": "電子カビ",
     "mosaic": "顔面モザイク",
-    "disaster": "末期ガビ画質"
+    "disaster": "末期ガビ画質",
+    "nokia_2008": "08年ガラケー",
+    "cctv_ghost": "呪いの防犯カメラ"
   },
   "video_short": {
     "deep_fry": "二度揚げ",
@@ -287,6 +317,13 @@
     "hue": "宇宙人色",
     "glitch": "色ズレ",
     "invert": "ネガ反転",
-    "flip": "上下逆転"
+    "flip": "上下逆転",
+    "saturation": "彩度",
+    "contrast_burn": "焦げ明暗",
+    "bitrate_starve": "低ビット",
+    "wide_stretch": "横伸び",
+    "alien_hue": "宇宙人色",
+    "rgb_glitch": "RGBズレ",
+    "cursed_invert": "ネガ反転"
   }
 }

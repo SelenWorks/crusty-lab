@@ -5,10 +5,10 @@
     "native_name": "Русский"
   },
   "app": {
-    "title": "ШАКАЛ-ЗАВОД",
-    "version": "v2.0",
-    "title_audio_pro": "ШАКАЛ-ЗАВОД v2.0 · АУДИО-ЦЕХ",
-    "title_video_pro": "ШАКАЛ-ЗАВОД v2.0 · ШРЕДЕР КАДРОВ",
+    "title": "CRUSTY LAB",
+    "version": "v2.1",
+    "title_audio_pro": "CRUSTY LAB v2.1 · АУДИО ЛАБ",
+    "title_video_pro": "CRUSTY LAB v2.1 · ВИДЕО ЛАБ",
     "add_avatar": "+ ФОТО ID",
     "default_badge": "ГЛАВНЫЙ ШАКАЛ",
     "drop_main": "Перетащите видео / аудио или нажмите для выбора",
@@ -20,7 +20,7 @@
     "tab_video": "КАРТИНКА",
     "mode_presets": "ЗАЛП",
     "mode_audio_lab": "АУДИО-ЛАБА",
-    "mode_quick_ruin": "ТРОЙНОЙ ШАКАЛ",
+    "mode_quick_ruin": "ПРЕСЕТЫ ВИДЕО",
     "mode_shredder": "ШРЕДЕР",
     "reverse": "РЕВЕРС",
     "reverse_sync_video": "Реверс видео + звука",
@@ -71,7 +71,18 @@
     "advanced_params": "ДОП. ПАРАМЕТРЫ",
     "preview_modal_title": "ПРЕВЬЮ 3с (БЕЗОПАСНЫЕ 40% ГРОМКОСТИ)",
     "preview_dismiss_hint": "Нажмите Esc или кликните вне окна, чтобы закрыть",
-    "close_settings_btn": "Закрыть настройки"
+    "close_settings_btn": "Закрыть настройки",
+    "cat_video_presets": "ПРЕСЕТЫ",
+    "advanced_active_fmt": "{label} (активно: {n})",
+    "buff_video_preset_fmt": "Видео: {name}",
+    "buff_custom_recipe_fmt": "Свой: {name}",
+    "pro_sub_audio": "· АУДИО ЛАБ",
+    "pro_sub_video": "· ВИДЕО ЛАБ",
+    "buff_audio_lab_fmt": "АУДИО ЛАБ ({n})",
+    "buff_video_lab_fmt": "ВИДЕО ЛАБ ({n})",
+    "render_stage_slice": "Нарезка сегментов по 12с...",
+    "render_stage_chunk_fmt": "Реверс сегмента {cur}/{total}...",
+    "render_stage_mux": "Склейка и кодирование AAC 48кГц..."
   },
   "presets": {
     "earrape": "РАЗРЫВ ПЕРЕПОНОК",
@@ -109,20 +120,28 @@
     "echo": "Echo (Хвост эха)",
     "tremolo": "Tremolo (Лопасти вентилятора)",
     "pan": "Pan (Мотать по ушам)",
-    "phase_flip": "Phase Flip (Противофаза в голову)"
+    "phase_flip": "Phase Flip (Противофаза в голову)",
+    "lowpass": "Lowpass (Глухой срез ВЧ)"
   },
   "video_params": {
     "deep_fry": "Deep Fry (Кислотная пережарка)",
-    "blur": "Blur (Мыло с камеры 2005)",
-    "pixelate": "Pixelate (Квадратные кирпичи)",
-    "bitrate": "Bitrate (Каша из квадратов 10 из 10)",
-    "fps_drop": "FPS Drop (Слайд-шоу в 5 кадров)",
-    "stretch": "Stretch (Широкий сплющенный)",
-    "hue": "Hue (Инопланетный цвет лица)",
-    "glitch": "Glitch (Красно-синий двоение)",
-    "invert": "Invert (Жуткий негатив)",
+    "blur": "Blur (Мыльный объектив)",
+    "pixelate": "Pixelate (Квадратные пиксели)",
+    "bitrate": "Bitrate Starve (Голод битрейта)",
+    "fps_drop": "FPS Drop (Слайд-шоу лаги)",
+    "stretch": "Wide Stretch (Широкий сплющенный)",
+    "hue": "Alien Hue (Инопланетный цвет)",
+    "glitch": "RGB Glitch (Красно-синий сдвиг)",
+    "invert": "Cursed Invert (Жуткий негатив)",
     "flip": "Flip (Вверх тормашками)",
-    "resolution": "Resolution (Сжать разрешение в кашу)"
+    "resolution": "Resolution (Сжать разрешение)",
+    "saturation": "Saturation (Насыщенность цвета)",
+    "contrast_burn": "Contrast & Burn (Выжженный контраст)",
+    "bitrate_starve": "Bitrate Starve (Голод битрейта)",
+    "wide_stretch": "Wide Stretch (Широкий расплющ)",
+    "alien_hue": "Alien Hue (Инопланетный оттенок)",
+    "rgb_glitch": "RGB Glitch (Сдвиг каналов RGB)",
+    "cursed_invert": "Cursed Invert (Жуткий негатив)"
   },
   "levels": {
     "lv0": "LV.0 Чистый файл",
@@ -139,7 +158,7 @@
     "copied_toast": "Файл скопирован! Жмите Ctrl+V прямо в чате!",
     "open_folder": "Открыть папку",
     "stack_buff": "Докинуть ещё баффов",
-    "back": "Назад",
+    "back": "Готово / Новый",
     "meta_fmt": "{size} · {sec}с · Комбо x{combo}"
   },
   "error": {
@@ -166,7 +185,16 @@
     "already_default": "Параметры уже сброшены по умолчанию",
     "params_reset": "Параметры сброшены",
     "params_randomized": "🎲 Случайные параметры выбраны!",
-    "already_original": "Сейчас показан оригинал — сдвиньте ползунок для сравнения"
+    "already_original": "Сейчас показан оригинал — сдвиньте ползунок для сравнения",
+    "disk_full": "Недостаточно места на диске для рендера!",
+    "readonly_fallback_fmt": "Папка только для чтения — сохранено на Рабочий стол: {name}",
+    "output_missing": "Готовый файл был перемещён или удалён.",
+    "folder_not_supported": "Папки не поддерживаются — перетащите видео или аудиофайл.",
+    "corrupted_or_empty": "Файл пуст (0 байт) или повреждён.",
+    "single_file_only": "Режим одного файла: загружен первый подходящий ролик.",
+    "large_file_notice": "Крупный файл: рендер займёт время, сначала проверьте превью 3с.",
+    "preview_timeout": "Превышено время генерации превью (15с).",
+    "export_cancelled": "Экспорт отменён."
   },
   "avatar_modal": {
     "title": "ПРОПУСК ОПЕРАТОРА ЦЕХА",
@@ -180,7 +208,7 @@
     "save": "Сохранить"
   },
   "settings": {
-    "title": "НАСТРОЙКИ // CONFIG",
+    "title": "НАСТРОЙКИ СИСТЕМЫ",
     "sec_output": "ВЫВОД И КОНВЕЙЕР",
     "out_dir_mode": "Папка сохранения",
     "out_same": "Рядом с исходным файлом",
@@ -274,7 +302,9 @@
     "light": "Лёгкий хруст",
     "patina": "Кибер-шакал",
     "mosaic": "Пиксель-ад",
-    "disaster": "10 шакалов"
+    "disaster": "10 шакалов",
+    "nokia_2008": "Nokia 2008",
+    "cctv_ghost": "Жуткая CCTV"
   },
   "video_short": {
     "deep_fry": "Прожарка",
@@ -287,6 +317,13 @@
     "hue": "Цвет НЛО",
     "glitch": "Глитч",
     "invert": "Негатив",
-    "flip": "Переворот"
+    "flip": "Переворот",
+    "saturation": "Насыщ.",
+    "contrast_burn": "Контраст",
+    "bitrate_starve": "Битрейт",
+    "wide_stretch": "Широкий",
+    "alien_hue": "Цвет НЛО",
+    "rgb_glitch": "RGB Глитч",
+    "cursed_invert": "Негатив"
   }
 }

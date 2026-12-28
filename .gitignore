@@ -1,8 +1,21 @@
-# Runtime user data & isolated PID temp directories
+# Runtime user data, logs & isolated PID / same-drive temp artifacts (NEVER commit private assets!)
 user_data/
 temp/
+*.log
+*_crusty_tmp*
+.*_crusty_tmp*
 
-# Build & PyInstaller artifacts
+# Local test media clips
+*.mp4
+*.mp3
+*.wav
+*.mkv
+*.avi
+*.mov
+*.webm
+*.flac
+
+# Build & PyInstaller / Inno Setup outputs
 dist/
 build/
 *.spec

@@ -40,16 +40,21 @@ from crusty_engine import (
     DEFAULT_AUDIO_LAB,
     DEFAULT_QUICK_RUIN,
     DEFAULT_SHREDDER,
+    DEFAULT_VIDEO_PARAMS,
+    PROC_MANAGER,
     VIDEO_EXTENSIONS,
+    VIDEO_PRESETS,
     PreviewController,
     RenderController,
+    _safe_remove_path,
     cleanup_own_temp_dir,
     ensure_reference_frame,
     find_binaries,
     generate_builtin_demo_clip,
     get_pid_temp_dir,
     init_temp_janitor,
-    inspect_input_file,
+    probe_media,
+    purge_all_preview_temp_files,
     render_audio_preview_3s,
     render_video_preview_frame,
 )
@@ -256,9 +261,24 @@ class CrustyV2Api:
         self._renderer = RenderController()
         self._previewer = PreviewController()
         self._render_lock = threading.Lock()
+        self._gen_lock = threading.Lock()
+        self.preview_gen: int = 0
         self._is_expert_expanded = False
         self._current_media: Optional[dict[str, Any]] = None
         self._probe_seq = 0
+
+    def bump_preview_gen(self, kill_previews: bool = True) -> int:
+        """Increment monotonic generation token `preview_gen` to invalidate stale async preview callbacks."""
+        with self._gen_lock:
+            self.preview_gen += 1
+            gen = self.preview_gen
+        if kill_previews:
+            self._previewer.cancel_and_cleanup()
+        return gen
+
+    def is_gen_current(self, gen: int) -> bool:
+        with self._gen_lock:
+            return gen == self.preview_gen
 
     @staticmethod
     def _default_initial_dir() -> str:
@@ -311,8 +331,10 @@ class CrustyV2Api:
                 }
                 for p in AUDIO_PRESETS
             ],
+            "video_presets": VIDEO_PRESETS,
             "defaults": {
                 "audio_lab": DEFAULT_AUDIO_LAB,
+                "video_params": DEFAULT_VIDEO_PARAMS,
                 "quick_ruin": DEFAULT_QUICK_RUIN,
                 "shredder": DEFAULT_SHREDDER,
             },
@@ -343,10 +365,15 @@ class CrustyV2Api:
             return True
         return False
 
+    def shutdown_all_workers(self) -> None:
+        self.bump_preview_gen(kill_previews=True)
+        self._renderer.abort()
+        PROC_MANAGER.kill_all_procs()
+        purge_all_preview_temp_files()
+
     def close_window(self) -> bool:
         self.save_window_position()
-        self._previewer.cancel_and_cleanup()
-        self._renderer.abort()
+        self.shutdown_all_workers()
         if self._window:
             self._window.destroy()
             return True
@@ -495,24 +522,61 @@ class CrustyV2Api:
         self.store.clear_avatar()
         return {"ok": True, "has_avatar": False, "avatar_url": ""}
 
-    # ---- File Loading (0ms Instant Feedback + Async Background ffprobe + Silent Warmup) ----
+    # ---- File Loading, Security Inspection, & Post-Export Closed-Loop State Machine ----
+    @staticmethod
+    def _decorate_media_flags(info: dict[str, Any], multi_dropped: bool, reset_combo: bool) -> dict[str, Any]:
+        info["multi_dropped"] = bool(multi_dropped)
+        info["reset_combo"] = bool(reset_combo)
+        if info.get("ok"):
+            dur = float(info.get("duration") or 0.0)
+            fsize = int(info.get("file_size") or info.get("size_bytes") or 0)
+            info["is_large_media"] = bool(dur > 600.0 or fsize > 500 * 1024 * 1024)
+        else:
+            info["is_large_media"] = False
+        return info
+
+    def _emit_media_rejected(self, reason: str, error: str = "") -> dict[str, Any]:
+        payload = {"valid": False, "ok": False, "reason": reason, "error": error, "preserve_current": True}
+        if self._window:
+            try:
+                self._window.evaluate_js(
+                    f"window.__onMediaRejected && window.__onMediaRejected({json.dumps(payload, ensure_ascii=False)});"
+                )
+            except Exception:
+                pass
+        return payload
+
     def _begin_async_probe(self, path: str, multi_dropped: bool = False, reset_combo: bool = True) -> dict[str, Any]:
         norm = os.path.abspath(path)
-        fname = os.path.basename(norm)
-        ext = os.path.splitext(norm)[1].lower()
+        if os.path.isdir(norm):
+            return self._emit_media_rejected("is_directory", "Folders are not supported")
         if not os.path.isfile(norm):
-            return {"ok": False, "reason": "not_found"}
-        if ext not in VIDEO_EXTENSIONS and ext not in AUDIO_EXTENSIONS:
-            return {"ok": False, "reason": "bad_format"}
+            return self._emit_media_rejected("not_found", f"File not found: {norm}")
+        try:
+            if os.path.getsize(norm) <= 0:
+                return self._emit_media_rejected("zero_byte", "File is empty (0 bytes)")
+        except OSError as exc:
+            return self._emit_media_rejected("not_found", str(exc))
 
+        ext = os.path.splitext(norm)[1].lower()
+        if ext not in VIDEO_EXTENSIONS and ext not in AUDIO_EXTENSIONS:
+            return self._emit_media_rejected("bad_format", f"Unsupported extension: {ext}")
+
+        # Step 4.3: First line of valid file load increments preview_gen and kills active previews
+        gen = self.bump_preview_gen(kill_previews=True)
+        fname = os.path.basename(norm)
         self._probe_seq += 1
         seq = self._probe_seq
-        self._previewer.cancel_and_cleanup()
 
-        # 0ms instant UI notification before ffprobe runs!
         if self._window:
             start_payload = json.dumps(
-                {"filename": fname, "path": norm, "multi_dropped": multi_dropped, "reset_combo": reset_combo},
+                {
+                    "filename": fname,
+                    "path": norm,
+                    "multi_dropped": multi_dropped,
+                    "reset_combo": reset_combo,
+                    "preview_gen": gen,
+                },
                 ensure_ascii=False,
             )
             try:
@@ -521,15 +585,17 @@ class CrustyV2Api:
                 pass
 
         def _bg_probe_and_warmup() -> None:
-            info = inspect_input_file(norm)
+            info = probe_media(norm)
             if seq != self._probe_seq:
                 return
-            info["multi_dropped"] = multi_dropped
-            info["reset_combo"] = reset_combo
-            if info.get("ok"):
+            self._decorate_media_flags(info, multi_dropped=multi_dropped, reset_combo=reset_combo)
+            if info.get("valid"):
                 self._current_media = info
                 if os.path.isdir(os.path.dirname(info["path"])):
                     self._last_dir = os.path.dirname(info["path"])
+            else:
+                # Never clobber an already loaded valid media file when a corrupted clip is dropped
+                info["preserve_current"] = True
 
             if self._window:
                 ready_payload = json.dumps(info, ensure_ascii=False)
@@ -538,15 +604,14 @@ class CrustyV2Api:
                 except Exception:
                     pass
 
-            # Silent background warmup of reference frame so Video Pro opens with 0ms delay
-            if info.get("ok") and info.get("has_video") and seq == self._probe_seq:
+            if info.get("valid") and info.get("has_video") and seq == self._probe_seq:
                 try:
                     ensure_reference_frame(info)
                 except Exception:
                     pass
 
         threading.Thread(target=_bg_probe_and_warmup, daemon=True).start()
-        return {"ok": True, "probing": True, "filename": fname, "path": norm}
+        return {"ok": True, "probing": True, "filename": fname, "path": norm, "preview_gen": gen}
 
     def pick_media_file(self) -> Optional[dict[str, Any]]:
         if not self._window:
@@ -564,31 +629,61 @@ class CrustyV2Api:
         return self._begin_async_probe(chosen, multi_dropped=False, reset_combo=True)
 
     def load_file_by_path(self, path: str, multi_dropped: bool = False, reset_combo: bool = True) -> dict[str, Any]:
-        info = inspect_input_file(path)
-        if info.get("ok"):
+        gen = self.bump_preview_gen(kill_previews=True)
+        info = probe_media(path)
+        self._decorate_media_flags(info, multi_dropped=multi_dropped, reset_combo=reset_combo)
+        info["preview_gen"] = gen
+        if info.get("valid"):
             self._current_media = info
             if os.path.isdir(os.path.dirname(info["path"])):
                 self._last_dir = os.path.dirname(info["path"])
             if info.get("has_video"):
                 threading.Thread(target=lambda: ensure_reference_frame(info), daemon=True).start()
-        info["multi_dropped"] = multi_dropped
-        info["reset_combo"] = reset_combo
+        else:
+            info["preserve_current"] = True
         return info
 
     def load_builtin_demo(self) -> dict[str, Any]:
+        gen = self.bump_preview_gen(kill_previews=True)
         if self._window:
-            p = json.dumps({"filename": "demo_sample.mp4", "path": "", "multi_dropped": False, "reset_combo": True})
+            p = json.dumps({"filename": "demo_sample.mp4", "path": "", "multi_dropped": False, "reset_combo": True, "preview_gen": gen})
             try:
                 self._window.evaluate_js(f"window.__onMediaProbeStart && window.__onMediaProbeStart({p});")
             except Exception:
                 pass
         info = generate_builtin_demo_clip()
-        if info.get("ok"):
+        self._decorate_media_flags(info, multi_dropped=False, reset_combo=True)
+        info["preview_gen"] = gen
+        if info.get("valid"):
             self._current_media = info
             info["is_builtin_demo"] = True
-            info["reset_combo"] = True
             threading.Thread(target=lambda: ensure_reference_frame(info), daemon=True).start()
         return info
+
+    def reset_for_new_file(self) -> dict[str, Any]:
+        """Step 5.1: Complete post-export reset (`Done / New File`): bumps preview_gen, kills previews, wipes temp & current_file."""
+        gen = self.bump_preview_gen(kill_previews=True)
+        self._probe_seq += 1
+        purge_all_preview_temp_files()
+        self._current_media = None
+        return {"ok": True, "preview_gen": gen}
+
+    def stack_buff_load(self, output_path: str) -> dict[str, Any]:
+        """
+        Step 5.2: `Stack More Buffs` unified loader:
+        - Verifies `os.path.exists(output_path)` first; if deleted/moved externally, resets cleanly and returns `missing=True`.
+        - Otherwise bumps `preview_gen`, cleans preview temps, and loads the output file through standard `probe_media`.
+        """
+        norm = os.path.abspath(output_path) if output_path else ""
+        if not norm or not os.path.isfile(norm) or os.path.getsize(norm) <= 0:
+            gen = self.bump_preview_gen(kill_previews=True)
+            self._probe_seq += 1
+            purge_all_preview_temp_files()
+            self._current_media = None
+            return {"ok": False, "missing": True, "reason": "output_missing", "preview_gen": gen}
+
+        purge_all_preview_temp_files()
+        return self.load_file_by_path(norm, multi_dropped=False, reset_combo=False)
 
     def paste_from_clipboard(self) -> dict[str, Any]:
         """Handle global Ctrl+V: checks Windows FileDropList first, then CRUSTY2 share code text."""
@@ -615,29 +710,100 @@ class CrustyV2Api:
             if txt.startswith("CRUSTY2-A:") or txt.startswith("CRUSTY2-V:"):
                 return self.import_share_code(txt)
             unq = txt.strip('"').strip("'")
-            if os.path.isfile(unq):
+            if os.path.exists(unq):
                 return self._dispatch_dropped_or_pasted_paths([unq])
         return {"mode": "none"}
 
     def _dispatch_dropped_or_pasted_paths(self, paths: list[str]) -> dict[str, Any]:
         if not paths:
             return {"mode": "none"}
-        valid_paths = []
-        for p in paths:
-            if os.path.isfile(p):
-                ext = os.path.splitext(p)[1].lower()
-                if ext in VIDEO_EXTENSIONS or ext in AUDIO_EXTENSIONS:
-                    valid_paths.append(os.path.abspath(p))
-        if not valid_paths:
-            bad = {"ok": False, "reason": "bad_format"}
+
+        multi = len(paths) > 1
+        first_rejection_reason = "bad_format"
+        candidates: list[str] = []
+
+        for raw_p in paths:
+            if not raw_p:
+                continue
+            p = os.path.abspath(raw_p)
+            if os.path.isdir(p):
+                if first_rejection_reason == "bad_format":
+                    first_rejection_reason = "is_directory"
+                continue
+            if not os.path.isfile(p):
+                if first_rejection_reason == "bad_format":
+                    first_rejection_reason = "not_found"
+                continue
+            ext = os.path.splitext(p)[1].lower()
+            if ext not in VIDEO_EXTENSIONS and ext not in AUDIO_EXTENSIONS:
+                continue
+            try:
+                if os.path.getsize(p) <= 0:
+                    first_rejection_reason = "zero_byte"
+                    continue
+            except OSError:
+                continue
+            candidates.append(p)
+
+        if not candidates:
+            rej = self._emit_media_rejected(first_rejection_reason)
+            return {"mode": "rejected", "media": rej}
+
+        if len(candidates) == 1:
+            started = self._begin_async_probe(candidates[0], multi_dropped=multi, reset_combo=True)
+            return {"mode": "probing", "started": started}
+
+        # Multiple candidates dropped: pick the first truly valid media file asynchronously
+        gen = self.bump_preview_gen(kill_previews=True)
+        self._probe_seq += 1
+        seq = self._probe_seq
+        first_name = os.path.basename(candidates[0])
+        if self._window:
+            sp = json.dumps({"filename": first_name, "path": candidates[0], "multi_dropped": True, "reset_combo": True, "preview_gen": gen}, ensure_ascii=False)
+            try:
+                self._window.evaluate_js(f"window.__onMediaProbeStart && window.__onMediaProbeStart({sp});")
+            except Exception:
+                pass
+
+        def _multi_probe_worker() -> None:
+            chosen_info: Optional[dict[str, Any]] = None
+            last_fail: Optional[dict[str, Any]] = None
+            for cand in candidates:
+                if seq != self._probe_seq:
+                    return
+                pr = probe_media(cand)
+                if pr.get("valid"):
+                    chosen_info = pr
+                    break
+                last_fail = pr
+
+            if seq != self._probe_seq:
+                return
+            final_info = chosen_info if chosen_info is not None else (last_fail or {"valid": False, "ok": False, "reason": "corrupted"})
+            self._decorate_media_flags(final_info, multi_dropped=True, reset_combo=True)
+            if final_info.get("valid"):
+                self._current_media = final_info
+                if os.path.isdir(os.path.dirname(final_info["path"])):
+                    self._last_dir = os.path.dirname(final_info["path"])
+            else:
+                final_info["preserve_current"] = True
+
             if self._window:
                 try:
-                    self._window.evaluate_js(f"window.__onMediaProbeReady && window.__onMediaProbeReady({json.dumps(bad)});")
+                    self._window.evaluate_js(
+                        f"window.__onMediaProbeReady && window.__onMediaProbeReady({json.dumps(final_info, ensure_ascii=False)});"
+                    )
                 except Exception:
                     pass
-            return {"mode": "media", "media": bad}
-        started = self._begin_async_probe(valid_paths[0], multi_dropped=(len(paths) > 1), reset_combo=True)
-        return {"mode": "probing", "started": started}
+
+            if final_info.get("valid") and final_info.get("has_video") and seq == self._probe_seq:
+                try:
+                    ensure_reference_frame(final_info)
+                except Exception:
+                    pass
+
+        threading.Thread(target=_multi_probe_worker, daemon=True).start()
+        return {"mode": "probing", "started": {"ok": True, "probing": True, "filename": first_name, "preview_gen": gen}}
 
     # ---- Recipes, Share Codes, & JSON Import/Export ----
     def save_custom_recipe(self, kind: str, name: str, params: dict[str, Any]) -> dict[str, Any]:
@@ -706,9 +872,24 @@ class CrustyV2Api:
         out = self.store.import_recipes_file(src)
         return {"ok": True, "added": out["added"], "recipes": out["recipes"]}
 
-    # ---- Previews (Audio 3s WAV, Shredder Single-Frame, & Dynamic 3s Video/A+V Preview) ----
+    # ---- Previews (Generation-Token Guarded: Audio 3s WAV, Shredder 1-Frame, & Dynamic 3s Video/A+V) ----
+    def cancel_all_previews(self) -> dict[str, Any]:
+        gen = self.bump_preview_gen(kill_previews=True)
+        return {"ok": True, "preview_gen": gen}
+
     def preview_audio_3s(self, job_cfg: dict[str, Any]) -> dict[str, Any]:
-        return render_audio_preview_3s(self._current_media, job_cfg)
+        gen = self.bump_preview_gen(kill_previews=True)
+        res = render_audio_preview_3s(
+            self._current_media,
+            job_cfg,
+            abort_check=lambda: not self.is_gen_current(gen),
+        )
+        if not self.is_gen_current(gen):
+            if res.get("file_path"):
+                _safe_remove_path(res["file_path"])
+            return {"ok": False, "stale": True, "cancelled": True, "preview_gen": gen}
+        res["preview_gen"] = gen
+        return res
 
     def get_video_reference_frame(self) -> dict[str, Any]:
         return ensure_reference_frame(self._current_media)
@@ -719,19 +900,44 @@ class CrustyV2Api:
         quick_ruin: dict[str, Any],
         shredder: dict[str, Any],
     ) -> dict[str, Any]:
-        return render_video_preview_frame(self._current_media, video_mode, quick_ruin, shredder)
+        gen = self.bump_preview_gen(kill_previews=True)
+        res = render_video_preview_frame(
+            self._current_media,
+            video_mode,
+            quick_ruin,
+            shredder,
+            abort_check=lambda: not self.is_gen_current(gen),
+        )
+        if not self.is_gen_current(gen):
+            if res.get("file_path"):
+                _safe_remove_path(res["file_path"])
+            return {"ok": False, "stale": True, "cancelled": True, "preview_gen": gen}
+        res["preview_gen"] = gen
+        return res
 
     def preview_dynamic_3s(self, job_cfg: dict[str, Any], include_audio: bool = False) -> dict[str, Any]:
-        return self._previewer.render_dynamic_3s(self._current_media, job_cfg, include_audio=bool(include_audio))
+        gen = self.bump_preview_gen(kill_previews=True)
+        res = self._previewer.render_dynamic_3s(
+            self._current_media,
+            job_cfg,
+            include_audio=bool(include_audio),
+            abort_check=lambda: not self.is_gen_current(gen),
+        )
+        if not self.is_gen_current(gen):
+            self._previewer.cancel_and_cleanup()
+            return {"ok": False, "stale": True, "cancelled": True, "preview_gen": gen}
+        res["preview_gen"] = gen
+        return res
 
     def stop_dynamic_preview(self) -> dict[str, Any]:
-        self._previewer.cancel_and_cleanup()
-        return {"ok": True}
+        gen = self.bump_preview_gen(kill_previews=True)
+        return {"ok": True, "preview_gen": gen}
 
     # ---- Main Detonation Render, Live Progress, Abort, & Safe Combo Stacking ----
     def start_detonation(self, job_cfg: dict[str, Any]) -> dict[str, Any]:
+        self.bump_preview_gen(kill_previews=True)
         input_path = job_cfg.get("input_path")
-        media = inspect_input_file(input_path) if input_path else self._current_media
+        media = probe_media(input_path) if input_path else self._current_media
         if not media or not media.get("ok"):
             return {"ok": False, "reason": "no_file", "error": "No valid media loaded"}
         self._current_media = media
@@ -743,12 +949,39 @@ class CrustyV2Api:
             else None
         )
 
-        def _push_progress(pct: int) -> None:
+        last_push_t = 0.0
+        cur_stage: dict[str, Any] = {}
+
+        def _push_to_ui(pct: int, force: bool = False) -> None:
+            nonlocal last_push_t
+            now_t = time.monotonic()
+            if not force and 5 < pct < 99 and (now_t - last_push_t) < 0.15:
+                return
+            last_push_t = now_t
             if self._window:
+                stage_json = json.dumps(cur_stage, ensure_ascii=False) if cur_stage else "null"
                 try:
-                    self._window.evaluate_js(f"window.__onRenderProgress && window.__onRenderProgress({int(pct)});")
+                    self._window.evaluate_js(
+                        f"window.__onRenderProgress && window.__onRenderProgress({int(pct)}, {stage_json});"
+                    )
                 except Exception:
                     pass
+
+        def _on_stage(st: dict[str, Any]) -> None:
+            cur_stage.clear()
+            if st:
+                cur_stage.update(st)
+            if self._window:
+                stage_json = json.dumps(cur_stage, ensure_ascii=False)
+                try:
+                    self._window.evaluate_js(
+                        f"window.__onRenderStage && window.__onRenderStage({stage_json});"
+                    )
+                except Exception:
+                    pass
+
+        def _push_progress(pct: int) -> None:
+            _push_to_ui(int(pct), force=(pct <= 5 or pct >= 99))
 
         with self._render_lock:
             res = self._renderer.execute(
@@ -756,6 +989,7 @@ class CrustyV2Api:
                 job_cfg=job_cfg,
                 custom_out_dir=custom_dir,
                 on_progress=_push_progress,
+                on_stage=_on_stage,
             )
 
         if res.get("ok"):
@@ -793,8 +1027,10 @@ class CrustyV2Api:
         return res
 
     def abort_detonation(self) -> dict[str, Any]:
+        gen = self.bump_preview_gen(kill_previews=True)
         self._renderer.abort()
-        return {"ok": True}
+        PROC_MANAGER.kill_all_procs()
+        return {"ok": True, "preview_gen": gen}
 
     # ---- Output Capsule Actions: Open Folder, Copy File to Clipboard, Native Drag-Out ----
     def open_output_location(self, path: str) -> dict[str, Any]:
@@ -870,32 +1106,33 @@ def setup_window_handlers(
 
     def on_drop(e: dict[str, Any]) -> None:
         files = e.get("dataTransfer", {}).get("files", [])
-        if not files:
-            _dnd_state["paths"].clear()
-            return
-
         resolved_paths: list[str] = []
-        for f in files:
-            fp = f.get("pywebviewFullPath")
-            if (not fp or not os.path.exists(fp)) and _dnd_state["paths"]:
-                raw_name = f.get("name")
-                for bname, raw_full in list(_dnd_state["paths"]):
-                    if bname == raw_name and os.path.exists(raw_full):
-                        fp = raw_full
-                        break
-            if fp:
-                resolved_paths.append(os.path.abspath(fp))
+        if files:
+            for f in files:
+                fp = f.get("pywebviewFullPath")
+                if (not fp or not os.path.exists(fp)) and _dnd_state["paths"]:
+                    raw_name = f.get("name")
+                    for bname, raw_full in list(_dnd_state["paths"]):
+                        if bname == raw_name and os.path.exists(raw_full):
+                            fp = raw_full
+                            break
+                if fp:
+                    resolved_paths.append(os.path.abspath(fp))
+        elif _dnd_state["paths"]:
+            for _bname, raw_full in list(_dnd_state["paths"]):
+                if raw_full and os.path.exists(raw_full):
+                    resolved_paths.append(os.path.abspath(raw_full))
 
         _dnd_state["paths"].clear()
-        api._dispatch_dropped_or_pasted_paths(resolved_paths)
+        if resolved_paths:
+            api._dispatch_dropped_or_pasted_paths(resolved_paths)
 
     window.dom.document.events.dragover += DOMEventHandler(on_dragover, prevent_default=True)
     window.dom.document.events.drop += DOMEventHandler(on_drop, prevent_default=True)
 
     window.events.closing += lambda: (
         api.save_window_position(),
-        api._previewer.cancel_and_cleanup(),
-        api._renderer.abort(),
+        api.shutdown_all_workers(),
     )
     window.events.closed += cleanup_own_temp_dir
 
@@ -1002,7 +1239,7 @@ def main() -> None:
     icon_path = get_resource_path(os.path.join("assets", "icon.ico"))
 
     win_kwargs: dict[str, Any] = {
-        "title": "CRUSTY LAB v2.0",
+        "title": "CRUSTY LAB v2.1",
         "url": ui_app,
         "js_api": api,
         "width": NORMAL_WIDTH,
