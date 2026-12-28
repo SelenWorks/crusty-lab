@@ -15,86 +15,30 @@
 
 ---
 
-## ⚡ 为什么做这个小工具 / Why Crusty Lab?
+## Why CRUSTY LAB?
 
-**中文**：专为制造“电子包浆 / 爆音 / 群聊转发 108 遍祖传绿光画质”而生的 Windows 工业硬件风桌面合成台。拖入任意视频或音频，一键开炸或切入双栏专家炼丹房精细调参，成品可直接从窗口拖进微信 / QQ / Discord 发送，**永远不覆盖你的原片**。
+A 100% offline, zero-watermark Windows desktop synthesizer built to deep-fry videos, hard-clip bass into tectonic distortion, and age crisp 4K clips into 2006 Nokia 3G relics in one click. Drop any audio or video file in, preview live at a speaker-safe 40% volume, and drag the finished clip straight into Discord, WeChat, or QQ — **your original file is never overwritten**.
 
-**English**: A precision industrial-hardware Windows desktop unit engineered to deep-fry videos, clip bass into tectonic oblivion, and age pristine 4K footage into 2006 infrared cybercafe relics — while keeping your original source file 100% untouched.
+## Download (Windows 64-bit)
 
----
+Grab the latest **`v2.1.0`** build from the [**Releases Page**](https://github.com/SelenWorks/crusty-lab/releases/latest):
 
-## 🎨 五套内置工业硬件皮肤 / 5 Built-in Hardware Skins
+- **Windows Installer (`CRUSTY_LAB_v2.1_Setup.exe`)** — Per-user install, no Admin required, installs side-by-side cleanly.
+- **Portable Package (`CRUSTY_LAB_v2.1_Win64_Portable.zip`)** — Zero-install archive with bundled `ffmpeg.exe` & `ffprobe.exe`. Extract and run `CRUSTY LAB.exe`.
 
-> Default: **1. Stealth Obsidian (暗夜曜石)** · Switchable live in `⚙️ Settings`
+## Key Features
 
-| 1. Stealth Obsidian | 2. Amber Lab | 3. Biohazard Green | 4. Electric Purple | 5. Retro Silver |
-| :---: | :---: | :---: | :---: | :---: |
-| `docs/preview_skin_1_obsidian.png` | `docs/preview_skin_2_amber.png` | `docs/preview_skin_3_green.png` | `docs/preview_skin_4_purple.png` | `docs/preview_skin_5_silver.png` |
+- **True Hard-Clip Audio Lab**: 24 curated one-click earrape & lo-fi presets, standalone `REVERSE` with seamless 3-stage chunked reverse for `>30s` videos, and a Pro DSP deck with explicit hard-clipping overdrive, `250 Hz` Lowpass floor, unified `48 kHz` stereo output, and a speaker-safe limiter.
+- **Symmetric Video Shredder**: 6 one-click video presets (`Light Crust`, `Cyber Mold`, `Pixel Face`, `Total Mush`, `2008 Nokia`, `Haunted CCTV`) plus a Pro Video Lab with 4 main physics sliders and 6 collapsible Advanced sliders — including unlimited `Wide Stretch` meme stacking backed by a crash-proof `64px` codec floor.
+- **Non-Destructive Buff Stacking**: After exporting, choose **Done / New File** for a clean eject and reset, or **Stack More Buffs** to chain effects endlessly (`_CRUSTY` → `_BUFFx2` → `_BUFFx3`) with zero overwrites.
+- **Hardware UI & Global Support**: Expandable Standard (`460×700`) ↔ Pro (`760×700`) layout, 5 built-in hardware skins (including **Stealth Obsidian** and **Light Lab**), 7 languages (`EN / ZH / JA / KO / ES / RU / PT`), and shareable `CRUSTY2-A/V:...` recipe short-codes.
 
----
+## Running from Source
 
-## 🔥 Before / After 包浆对比演示 / Before & After Demo
+Requires **Python 3.10+**, `pywebview`, and `ffmpeg` / `ffprobe` available on your `PATH`:
 
-| Raw Innocent Footage (原片良民) | LV.5 UN Banned Crust (核爆包浆成品) |
-| :---: | :---: |
-| `docs/demo_before.mp4` | `docs/demo_after_crusty.mp4` |
-
----
-
-## ✨ 核心特性 / Key Features
-
-- **零门槛便携即用 / Zero-Dependency Portable**: Built-in `ffmpeg.exe` & `ffprobe.exe` (automatically falls back to system `PATH` if removed).
-- **24 款纯正整活音频预设 / 24 Curated Audio Presets**: `BOOM` / `VOICE` / `RUIN` / `CURSED` + `MY LAB` custom shareable recipe vault (`CRUSTY2-A:...` short codes) & independent `REVERSE` toggle with seamless `>30s` segmented reverse pipeline.
-- **对称式一键画质预设 / 6 Symmetric One-Click Video Presets**: `Light Crust`, `Cyber Mold`, `Pixel Face`, `Total Mush`, `2008 Nokia`, and `Haunted CCTV` + `MY RUIN` shareable vault (`CRUSTY2-V:...`, 100% backward-compatible with v2.0 recipes).
-- **双栏专家炼丹模式 / Expandable Dual-Column Expert Labs (`460×700` ↔ `760×700`)**:
-  - **AUDIO LAB (`音频炼丹房`)**: Live clipping oscilloscope + `PREVIEW 3s` (`Space` shortcut) with independent **40% safe local volume slider** + 10 DSP parameters.
-  - **SHREDDER (`画质粉碎机`)**: 16:9 live CRT preview + `PREVIEW 3s` dynamic loop + `HOLD FOR ORIGINAL` + 10 physical parameters (`Saturation`, `Contrast & Burn`, `Pixelate`, `FPS Drop` + 6 advanced controls).
-- **丝滑工作流 / Frictionless Workflow**: Drag & drop, `Ctrl+V` paste file directly from clipboard, built-in 3s zero-size demo clip generator, native outward mouse drag from completion capsule straight into WeChat/QQ/Discord/Desktop, and safe multi-round **Stack More Buffs (`继续叠 Buff`)**.
-- **7 国本土整活语言 / 7 Native Meme Localizations**: `English` (default first boot), `简体中文`, `日本語`, `한국어`, `Español`, `Русский`, `Português (BR)`.
-
----
-
-## 🛡️ Windows SmartScreen 首次启动说明 / First-Run SmartScreen Notice
-
-**中文**：由于开源免费个人软件未购买商业 EV 代码签名证书，Windows 首次双击 `.exe` 时可能弹出蓝色“Windows 已保护你的电脑”提示：
-1. 点击弹窗左上角的 **「更多信息」**
-2. 点击底部出现的 **「仍要运行」** 即可正常启动（后续不再弹窗）。
-
-**English**: Because open-source indie releases are unsigned by commercial EV certificates, Windows SmartScreen may show *"Windows protected your PC"* on first launch:
-1. Click **"More info"**
-2. Click **"Run anyway"** (only needed once).
-
----
-
-## ⚠️ 护耳免责声明 / Ear Safety Disclaimer
-
-- **中文**：试听或播放成品前，**请务必摘下耳机并将系统音量调低至 10% 以下**。本工具专为整活娱乐开发，因爆音导致的耳膜嗡鸣、扬声器破音或邻居敲墙，开发者概不负责。
-- **English**: **Take off headphones and lower your system volume below 10%** before previewing or playing exported files. Use responsibly; the authors accept zero liability for blown subwoofers or angry neighbors.
-
----
-
-## 🛠️ 开发与打包指令 / Development & Build
-
-```powershell
-# 1. Create virtual environment & install dependencies
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install pywebview pillow pyinstaller
-
-# 2. Run in development mode
-.\.venv\Scripts\python.exe main.py
-
-# 3. Run automated engine & GUI verification suites
-.\.venv\Scripts\python.exe tests\verify_v2_engine.py
-.\.venv\Scripts\python.exe tests\verify_v2_gui.py
-
-# 4. Build portable --onedir --noupx Windows release & shareable .zip
-.\.venv\Scripts\python.exe build_release.py
-```
-
-> **Packaging Rule**: PyInstaller is strictly invoked with `--onedir --noupx` (UPX is disabled to prevent antivirus false positives and DLL corruption).
-
----
-
-## 📄 License
-
-Released under the [MIT License](LICENSE). See [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) for bundled FFmpeg (GPLv3/LGPL) and third-party library notices.
+```bash
+git clone [https://github.com/SelenWorks/crusty-lab.git](https://github.com/SelenWorks/crusty-lab.git)
+cd crusty-lab
+pip install pywebview
+python [invalid URL]
