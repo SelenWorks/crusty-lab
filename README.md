@@ -41,16 +41,6 @@ A precision industrial-hardware Windows desktop unit engineered to deep-fry vide
 
 ---
 
-## 🎨 5 Built-in Hardware Skins
-
-> Default: **1. Stealth Obsidian** · Switchable live in `⚙ Settings`
-
-| 1. Stealth Obsidian | 2. Amber Lab | 3. Biohazard Green | 4. Electric Purple | 5. Retro Silver |
-| :---: | :---: | :---: | :---: | :---: |
-| <img src="docs/preview_skin_1_obsidian.png" width="160" /> | <img src="docs/preview_skin_2_amber.png" width="160" /> | <img src="docs/preview_skin_3_green.png" width="160" /> | <img src="docs/preview_skin_4_purple.png" width="160" /> | <img src="docs/preview_skin_5_silver.png" width="160" /> |
-
----
-
 ## 🎬 Before & After Demo
 
 **Before — Raw Innocent Footage (`5.6 MB`)**
@@ -65,6 +55,17 @@ https://github.com/user-attachments/assets/4e1a65da-45c0-46b9-914b-3380278e3ec8
 https://github.com/user-attachments/assets/abb5f819-3689-4cb5-8d90-b4a622f6f593
 
 ---
+
+## 🎨 5 Built-in Hardware Skins
+
+> Default: **1. Stealth Obsidian** · Switchable live in `⚙ Settings`
+
+| 1. Stealth Obsidian | 2. Amber Lab | 3. Biohazard Green | 4. Electric Purple | 5. Retro Silver |
+| :---: | :---: | :---: | :---: | :---: |
+| <img src="docs/preview_skin_1_obsidian.png" width="160" /> | <img src="docs/preview_skin_2_amber.png" width="160" /> | <img src="docs/preview_skin_3_green.png" width="160" /> | <img src="docs/preview_skin_4_purple.png" width="160" /> | <img src="docs/preview_skin_5_silver.png" width="160" /> |
+
+---
+
 ## 🧪 Curated Cursed Recipes (Click to Copy)
 
 > Copy any short code below → open **CRUSTY LAB → `MY LAB` → Import** to instantly load the exact DSP chain.
@@ -95,7 +96,7 @@ CRUSTY2-A:eNodzcEKwyAQBNBfKXOWYGNoqPee-wlhNZsqmCpqTiH_3qWnZZjH7IkvLF5U13rst7dLsX
 | **Runtime** | Zero-Dependency Win64 Portable · Bundled `ffmpeg.exe` & `ffprobe.exe` (falls back to system `PATH`) |
 | **Audio Engine** | 24 Curated Presets (`BOOM` / `VOICE` / `RUIN` / `CURSED`) + `MY LAB` Recipe Vault (`CRUSTY2-A:...`) + `REVERSE` (`>60s` RAM guard) |
 | **Expert Labs** | Dual-Column Expandable UI (`460×700` ↔ `760×700`) · **AUDIO LAB** (oscilloscope + 3s 40%-safe preview + 10 DSP params) & **SHREDDER** (16:9 CRT + `HOLD FOR ORIGINAL`) |
-| **Video Pipeline** | Continuous `Deep Fry`, authentic `Boomer Blur`, sharp `Pixelate`, `FPS Drop`, `Bitrate Starve`, `Wide Stretch` & `Alien Hue` |
+| **Video Pipeline** | 6 Symmetric One-Click Presets + 10 Pro Physics Sliders (`Saturation`, `Contrast & Burn`, `Pixelate`, `FPS Drop`, `Bitrate Starve`, `Blur`, `Wide Stretch`, `RGB Glitch`, `Alien Hue`, `Cursed Invert`) |
 | **Workflow** | Drag & drop · `Ctrl+V` clipboard paste · 3s built-in test clip · Native outward drag to Discord/WeChat/QQ · **Stack More Buffs** |
 | **Localization** | 7 Native Languages — English (default), 简体中文, 日本語, 한국어, Español, Русский, Português (BR) |
 
@@ -144,5 +145,5 @@ Licensed under the <a href="LICENSE">MIT License</a>. See <a href="THIRD_PARTY_L
 
 <div align="center">
   <br />
-  <sub>☢️ <strong>CRUSTY LAB v2.0</strong> — Engineered with 0% productivity in mind by <a href="https://github.com/SelenWorks">SelenWorks</a>.<br />If this ruined a perfectly good video, drop a ⭐!</sub>
+  <sub>☢️ <strong>CRUSTY LAB v2.1</strong> — Engineered with 0% productivity in mind by <a href="https://github.com/SelenWorks">SelenWorks</a>.<br />If this ruined a perfectly good video, drop a ⭐!</sub>
 </div>
