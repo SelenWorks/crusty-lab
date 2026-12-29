@@ -1,19 +1,9 @@
-<div align="center">
-
-# CRUSTY LAB v2.2
-
-**Offline Audio/Video Meme Deep-Fryer & Alchemy Lab for Windows**
-
-Turn crisp clips and clean audio into certified, crusty internet artifacts — with a dual A/V hardware cockpit, 3-axis alchemy scoring, offline `CRUSTY3` short codes, and collectible specimen cards.
-
-[[https://img.shields.io/github/v/release/SelenWorks/crusty-lab?style=flat-square&color=f59e0b]](https://github.com/SelenWorks/crusty-lab/releases/latest)
-[[https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-1f2937?style=flat-square]](https://github.com/SelenWorks/crusty-lab/releases/latest)
-[[https://img.shields.io/badge/100%25%20offline-no%20cloud%20%2F%20no%20account-10b981?style=flat-square]](#-download-windows-64-bit)
-[[https://img.shields.io/badge/license-MIT-3b82f6?style=flat-square]](LICENSE)
-
-[**Download v2.2.0 Setup (.exe)**](https://github.com/SelenWorks/crusty-lab/releases/download/v2.2.0/CRUSTY_LAB_v2.2_Setup.exe) · [**Portable (.zip)**](https://github.com/SelenWorks/crusty-lab/releases/download/v2.2.0/CRUSTY_LAB_v2.2_Win64_Portable.zip) · [**All Releases**](https://github.com/SelenWorks/crusty-lab/releases)
-
-</div>
+<p>
+  <a href="https://github.com/SelenWorks/crusty-lab/releases/latest"><img src="https://img.shields.io/github/v/release/SelenWorks/crusty-lab?style=flat-square&color=f59e0b" alt="Release" /></a>
+  <a href="https://github.com/SelenWorks/crusty-lab/releases/latest"><img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-1f2937?style=flat-square" alt="Platform" /></a>
+  <a href="#download-windows-64-bit"><img src="https://img.shields.io/badge/100%25%20offline-no%20cloud%20%2F%20no%20account-10b981?style=flat-square" alt="Offline" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3b82f6?style=flat-square" alt="License" /></a>
+</p>
 
 ---
 
