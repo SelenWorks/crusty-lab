@@ -1926,6 +1926,10 @@ $("previewAudioEl").addEventListener("ended", () => {
   ensureCrtStaticVisible(false);
 });
 
+$("normalPreviewVideo").addEventListener("ended", () => {
+  closeNormalPreviewModal(true);
+});
+
 async function handleNormalPreview3sClick() {
   const dockActive =
     ((state.isAudioPreviewLoading || state.isAudioPreviewPlaying) && state.audioPreviewOrigin === "dock") ||
@@ -1991,7 +1995,9 @@ async function handleNormalPreview3sClick() {
     }
 
     const pv = $("normalPreviewVideo");
+    pv.loop = false;
     pv.src = res.url;
+    pv.currentTime = 0;
     pv.volume = state.previewVolume;
     $("normalPreviewLoading").classList.add("hidden");
     pv.classList.remove("hidden");

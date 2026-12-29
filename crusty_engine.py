@@ -2738,7 +2738,13 @@ def render_audio_preview_3s(
 
     eff_vocal_mode, eff_bg_mix = resolve_job_vocal_config(job_cfg, vocal_mode=vocal_mode, bg_mix=bg_mix)
     req_spd = resolve_job_requested_speed(job_cfg, has_audio=True)
-    eff_spd = compute_effective_speed(req_spd, dur, src_fps=src_fps)
+    v_params = resolve_job_video_params(job_cfg)
+    eff_spd = compute_effective_speed(
+        req_spd,
+        dur,
+        src_fps=src_fps,
+        fps_drop_pct=float(v_params.get("fps_drop", 0.0)),
+    )
     want_rev = bool(job_cfg.get("reverse_audio"))
     pad_tail = bool(has_real_audio and dur <= 3.5)
 
@@ -3150,7 +3156,7 @@ class PreviewController:
             scale_r = min(1.0, 480.0 / max(1, max(rw, rh)))
             pw = max(32, int(round(rw * scale_r / 2.0)) * 2)
             ph = max(32, int(round(rh * scale_r / 2.0)) * 2)
-            start_sec = 0.0 if dur <= 3.5 else max(0.0, round(dur * 0.45 - 1.5, 2))
+            start_sec = 0.0 if dur <= 3.5 else max(0.0, round(dur * 0.5 - 1.5, 2))
         else:
             pw, ph = 480, 270
             start_sec = 0.0
@@ -3298,7 +3304,7 @@ class PreviewController:
                     "-maxrate", f"{int(kbps * 1.2)}k",
                     "-bufsize", f"{int(kbps * 2)}k",
                 ])
-            cmd.extend(["-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", out_path])
+            cmd.extend(["-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2", "-movflags", "+faststart", out_path])
         else:
             cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y"]
             if has_vid:
@@ -3330,7 +3336,7 @@ class PreviewController:
             if emit_audio:
                 if af_parts:
                     cmd.extend(["-af", ",".join(af_parts)])
-                cmd.extend(["-c:a", "aac", "-b:a", "128k"])
+                cmd.extend(["-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2"])
             else:
                 cmd.append("-an")
 
