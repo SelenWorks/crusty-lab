@@ -57,6 +57,21 @@
 
 ---
 
+## Before & After Audio/Video Demo
+
+**Before — Raw Innocent Footage (`5.6 MB`)**
+
+https://github.com/user-attachments/assets/4e1a65da-45c0-46b9-914b-3380278e3ec8
+
+> [!CAUTION]
+> **VOLUME WARNING**: Lower your volume **below 20%** before playing the second video — seriously.
+
+**After — 1-Click UN Banned Crust (`231 KB`)**
+
+https://github.com/user-attachments/assets/abb5f819-3689-4cb5-8d90-b4a622f6f593
+
+---
+
 ## What's New in v2.2.0 — *The Alchemy Lab Update*
 
 ### 1. Dual A/V Hardware Cockpit (`820×720` Pro Lab)
