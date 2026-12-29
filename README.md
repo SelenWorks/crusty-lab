@@ -7,7 +7,15 @@
 
 ---
 
-## Demo & Showcase
+<div align="center">
+  <img src="docs/CRUSTY_LAB_v2.2_Process.gif" alt="CRUSTY LAB v2.2 Live Alchemy Workflow" width="546" />
+  <br />
+  <sub><b>Live Alchemy Workflow</b> — <code>LV.0</code> clean footage → Video/Audio mutation &amp; oscilloscope clipping → <code>DETONATE</code> → <code>LV.5 BIOHAZARD</code> card</sub>
+</div>
+
+---
+
+## Interface & Specimen Cards
 
 <div align="center">
   <img src="docs/v22_pro_omega.png" alt="CRUSTY LAB v2.2 Pro Lab Cockpit — LV.7 OMEGA" width="88%" />
