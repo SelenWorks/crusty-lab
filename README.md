@@ -1,3 +1,5 @@
+<h1>
+<img src="assets/icon.png" width="44" align="absmiddle" alt="CRUSTY LAB" /> CRUSTY LAB v2.2</h1>
 <p>
   <a href="https://github.com/SelenWorks/crusty-lab/releases/latest"><img src="https://img.shields.io/github/v/release/SelenWorks/crusty-lab?style=flat-square&color=f59e0b" alt="Release" /></a>
   <a href="https://github.com/SelenWorks/crusty-lab/releases/latest"><img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-1f2937?style=flat-square" alt="Platform" /></a>
