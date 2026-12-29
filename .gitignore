@@ -33,3 +33,7 @@ ENV/
 Thumbs.db
 .vscode/
 .idea/
+
+# Offline ONNX vocal separation weights & stem cache (v2.3)
+models/*.onnx
+user_data/stem_cache/

@@ -1762,7 +1762,283 @@ html[data-theme="silver"] .pro-monitor-card {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
+}
+
+/* ==================== v2.3 PRO-LAB HARDWARE VOCAL TARGET STRIP ==================== */
+.vocal-target-panel {
+  padding: 4px 6px;
+  border-radius: 7px;
+  background: rgba(0, 0, 0, 0.22);
+  border: 1px solid var(--border-subtle);
+  box-shadow: inset 0 1px 0 var(--bevel-top);
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+
+html[data-theme="silver"] .vocal-target-panel {
+  background: rgba(255, 255, 255, 0.62);
+  border-color: var(--border-subtle);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88);
+}
+
+.vocal-target-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 24px;
+}
+
+.vocal-target-lbl {
+  font-family: "Consolas", "Microsoft YaHei UI", monospace;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.vocal-seg-group {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  padding: 2px;
+  border-radius: 5px;
+  background: var(--surface-well);
+  border: 1px solid var(--border-subtle);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+}
+
+html[data-theme="silver"] .vocal-seg-group {
+  background: #D7DCE6;
+  border-color: #AEB6C4;
+}
+
+.vocal-seg-btn {
+  height: 100%;
+  padding: 0 4px;
+  border-radius: 3.5px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: "Consolas", "Microsoft YaHei UI", sans-serif;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.35px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.vocal-seg-btn:hover:not(.active) {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+html[data-theme="silver"] .vocal-seg-btn:hover:not(.active) {
+  background: rgba(255, 255, 255, 0.45);
+}
+
+.vocal-seg-btn.active {
+  background: var(--surface-raised);
+  border-color: var(--accent-border);
+  color: var(--text-primary);
+  box-shadow: inset 0 1px 0 var(--bevel-top);
+}
+
+.vocal-seg-btn.active[data-vmode="speech"],
+.vocal-seg-btn.active[data-vmode="music"] {
+  border-color: var(--amber-glow);
+  color: var(--amber-glow);
+}
+
+html[data-theme="silver"] .vocal-seg-btn.active[data-vmode="speech"],
+html[data-theme="silver"] .vocal-seg-btn.active[data-vmode="music"] {
+  background: #FFFFFF;
+  border-color: var(--accent-border);
+  color: var(--accent);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.10);
+}
+
+.vocal-target-sub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+  max-height: 26px;
+  height: 23px;
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.08);
+  opacity: 1;
+  overflow: hidden;
+  transition: max-height 0.16s ease, opacity 0.14s ease, margin-top 0.16s ease, padding-top 0.16s ease;
+}
+
+html[data-theme="silver"] .vocal-target-sub {
+  border-top-color: rgba(15, 23, 42, 0.14);
+}
+
+.vocal-target-sub.collapsed {
+  max-height: 0;
+  height: 0;
+  margin-top: 0;
+  padding-top: 0;
+  border-top-color: transparent;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.vocal-bgmix-wrap {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.vocal-sub-lbl {
+  font-family: "Consolas", "Microsoft YaHei UI", monospace;
+  font-size: 9.5px;
+  font-weight: 800;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.vocal-bg-range {
+  flex: 1;
+  min-width: 48px;
+  height: 5px;
+  appearance: none;
+  -webkit-appearance: none;
+  border-radius: 3px;
+  background: var(--surface-well);
+  border: 1px solid var(--border-subtle);
+  outline: none;
+  cursor: pointer;
+}
+
+html[data-theme="silver"] .vocal-bg-range {
+  background: #CFD6E2;
+  border-color: #9CA6B8;
+}
+
+.vocal-bg-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 11px;
+  height: 15px;
+  border-radius: 2.5px;
+  background: linear-gradient(180deg, #B4BCC9 0%, #5B6373 100%);
+  border: 1px solid #141518;
+  cursor: grab;
+}
+
+.vocal-bg-range::-webkit-slider-thumb:active {
+  cursor: grabbing;
+  background: var(--accent);
+}
+
+.vocal-bg-pct {
+  font-family: "Consolas", monospace;
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--text-primary);
+  width: 32px;
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.vocal-stem-status {
+  height: 19px;
+  padding: 0 7px;
+  border-radius: 4px;
+  border: 1px solid #2A2E37;
+  background: #0F1116;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  max-width: 162px;
+  cursor: default;
+}
+
+html[data-theme="silver"] .vocal-stem-status {
+  background: #191C23;
+  border-color: #64748B;
+}
+
+.vocal-stem-led {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #64748B;
+  flex-shrink: 0;
+}
+
+.vocal-stem-text {
+  font-family: "Consolas", "Microsoft YaHei UI", monospace;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.3px;
+  color: #94A3B8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@keyframes vocalAmberPulse {
+  0%, 100% { background: #FBBF24; box-shadow: 0 0 7px #F59E0B; transform: scale(1.15); }
+  50%      { background: #78350F; box-shadow: none; transform: scale(0.9); }
+}
+
+.vocal-stem-status.is-running {
+  border-color: rgba(245, 158, 11, 0.55);
+}
+
+.vocal-stem-status.is-running .vocal-stem-led {
+  animation: vocalAmberPulse 0.65s ease-in-out infinite;
+}
+
+.vocal-stem-status.is-running .vocal-stem-text {
+  color: #FBBF24;
+}
+
+.vocal-stem-status.is-ready {
+  border-color: rgba(34, 197, 94, 0.52);
+}
+
+.vocal-stem-status.is-ready .vocal-stem-led {
+  background: #22C55E;
+  box-shadow: 0 0 6px rgba(34, 197, 94, 0.85);
+}
+
+.vocal-stem-status.is-ready .vocal-stem-text {
+  color: #4ADE80;
+}
+
+.vocal-stem-status.is-error {
+  border-color: rgba(239, 68, 68, 0.72);
+  cursor: pointer;
+}
+
+.vocal-stem-status.is-error:not(:disabled):hover {
+  background: #261215;
+}
+
+.vocal-stem-status.is-error .vocal-stem-led {
+  background: #EF4444;
+  box-shadow: 0 0 6px #EF4444;
+}
+
+.vocal-stem-status.is-error .vocal-stem-text {
+  color: #FCA5A5;
 }
 
 .pro-rack-toolbar {

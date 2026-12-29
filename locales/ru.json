@@ -6,9 +6,9 @@
   },
   "app": {
     "title": "CRUSTY LAB",
-    "version": "v2.2",
-    "title_audio_pro": "CRUSTY LAB v2.2 · АУДИО ЛАБ",
-    "title_video_pro": "CRUSTY LAB v2.2 · ВИДЕО ЛАБ",
+    "version": "v2.3",
+    "title_audio_pro": "CRUSTY LAB v2.3 · АУДИО ЛАБ",
+    "title_video_pro": "CRUSTY LAB v2.3 · ВИДЕО ЛАБ",
     "add_avatar": "+ ФОТО ID",
     "default_badge": "ГЛАВНЫЙ ШАКАЛ",
     "drop_main": "Перетащите видео / аудио или нажмите для выбора",
@@ -94,7 +94,18 @@
     "patch_detected_fmt": "НАЙДЕН КОД: {code}",
     "patch_load_btn": "ЗАГРУЗИТЬ",
     "skin_obsidian_tip": "Скин: Тёмный обсидиан",
-    "skin_silver_tip": "Скин: Серебристый ретро"
+    "skin_silver_tip": "Скин: Серебристый ретро",
+    "vocal_target_label": "ЦЕЛЬ:",
+    "vocal_target_full": "ВЕСЬ МИКС",
+    "vocal_target_speech": "РЕЧЬ",
+    "vocal_target_music": "ВОКАЛ",
+    "vocal_bg_mix_label": "ФОН",
+    "vocal_status_standby": "ЖДЁМ ФАЙЛ",
+    "vocal_status_isolating_fmt": "ИЗОЛЯЦИЯ {pct}%",
+    "vocal_status_locked": "ГОЛОС ГОТОВ",
+    "vocal_status_retry": "СБОЙ · ПОВТОР",
+    "buff_vocal_iso_fmt": "{mode} · ФОН {pct}%",
+    "render_stage_vocal_fmt": "Отделение голоса ({pct}%)..."
   },
   "presets": {
     "earrape": "РАЗРЫВ ПЕРЕПОНОК",
@@ -185,7 +196,8 @@
       "CYBERCAFE_MIC": "МИКРОФОН КЛУБА",
       "HAUNTED_CCTV": "ПРОКЛЯТАЯ КАМЕРА",
       "TEMPORAL_FRACTURE": "РАЗЛОМ ВРЕМЕНИ",
-      "MULTI_GEN_BUFF": "МНОГОСЛОЙНЫЙ ШАКАЛ"
+      "MULTI_GEN_BUFF": "МНОГОСЛОЙНЫЙ ШАКАЛ",
+      "WALMART_MIC": "МИКРОФОН ИЗ ФИКС-ПРАЙСА"
     }
   },
   "done": {

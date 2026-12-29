@@ -6,9 +6,9 @@
   },
   "app": {
     "title": "CRUSTY LAB",
-    "version": "v2.2",
-    "title_audio_pro": "CRUSTY LAB v2.2 · LAB DE ÁUDIO",
-    "title_video_pro": "CRUSTY LAB v2.2 · LAB DE VÍDEO",
+    "version": "v2.3",
+    "title_audio_pro": "CRUSTY LAB v2.3 · LAB DE ÁUDIO",
+    "title_video_pro": "CRUSTY LAB v2.3 · LAB DE VÍDEO",
     "add_avatar": "+ ADD FOTO",
     "default_badge": "CHEFE ESTOURADOR",
     "drop_main": "Arraste vídeo / áudio aqui, ou clique para escolher",
@@ -94,7 +94,18 @@
     "patch_detected_fmt": "PATCH DETECTADO: {code}",
     "patch_load_btn": "CARREGAR",
     "skin_obsidian_tip": "Tema: Obsidiana Furtiva",
-    "skin_silver_tip": "Tema: Prata Retrô"
+    "skin_silver_tip": "Tema: Prata Retrô",
+    "vocal_target_label": "ALVO:",
+    "vocal_target_full": "MIX TOTAL",
+    "vocal_target_speech": "FALA",
+    "vocal_target_music": "CANTO",
+    "vocal_bg_mix_label": "FUNDO",
+    "vocal_status_standby": "SEM CLIPE",
+    "vocal_status_isolating_fmt": "ISOLANDO {pct}%",
+    "vocal_status_locked": "VOZ TRAVADA",
+    "vocal_status_retry": "ERRO · REPETIR",
+    "buff_vocal_iso_fmt": "{mode} · FUNDO {pct}%",
+    "render_stage_vocal_fmt": "Isolando faixa vocal ({pct}%)..."
   },
   "presets": {
     "earrape": "ESTOURA-TÍMPANO",
@@ -185,7 +196,8 @@
       "CYBERCAFE_MIC": "MIC DE LAN HOUSE",
       "HAUNTED_CCTV": "CCTV ASSOMBRADA",
       "TEMPORAL_FRACTURE": "FRATURA TEMPORAL",
-      "MULTI_GEN_BUFF": "PURIFICADO MULTIGEN"
+      "MULTI_GEN_BUFF": "PURIFICADO MULTIGEN",
+      "WALMART_MIC": "MIC DE R$10 DO CAMELÔ"
     }
   },
   "done": {

@@ -6,9 +6,9 @@
   },
   "app": {
     "title": "CRUSTY LAB",
-    "version": "v2.2",
-    "title_audio_pro": "CRUSTY LAB v2.2 · オーディオラボ",
-    "title_video_pro": "CRUSTY LAB v2.2 · ビデオラボ",
+    "version": "v2.3",
+    "title_audio_pro": "CRUSTY LAB v2.3 · オーディオラボ",
+    "title_video_pro": "CRUSTY LAB v2.3 · ビデオラボ",
     "add_avatar": "+ ID写真追加",
     "default_badge": "主任爆音技師",
     "drop_main": "動画・音声をドロップ、またはクリックで選択",
@@ -94,7 +94,18 @@
     "patch_detected_fmt": "パッチコード検出: {code}",
     "patch_load_btn": "読込",
     "skin_obsidian_tip": "スキン：ステルス黒曜石",
-    "skin_silver_tip": "スキン：レトロシルバー"
+    "skin_silver_tip": "スキン：レトロシルバー",
+    "vocal_target_label": "対象:",
+    "vocal_target_full": "全体ミックス",
+    "vocal_target_speech": "会話のみ",
+    "vocal_target_music": "歌声のみ",
+    "vocal_bg_mix_label": "BGM音量",
+    "vocal_status_standby": "素材待機",
+    "vocal_status_isolating_fmt": "声分離中 {pct}%",
+    "vocal_status_locked": "分離ロック済",
+    "vocal_status_retry": "失敗 · 再試行",
+    "buff_vocal_iso_fmt": "{mode} · BGM {pct}%",
+    "render_stage_vocal_fmt": "ボーカルをオフライン分離中 ({pct}%)..."
   },
   "presets": {
     "earrape": "音割れポッター極",
@@ -185,7 +196,8 @@
       "CYBERCAFE_MIC": "ネカフェ爆音マイク",
       "HAUNTED_CCTV": "呪いの防犯カメラ",
       "TEMPORAL_FRACTURE": "時空逆行フラクチャ",
-      "MULTI_GEN_BUFF": "多世代熟成精製"
+      "MULTI_GEN_BUFF": "多世代熟成精製",
+      "WALMART_MIC": "100均ドンキ爆音マイク"
     }
   },
   "done": {

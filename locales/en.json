@@ -6,9 +6,9 @@
   },
   "app": {
     "title": "CRUSTY LAB",
-    "version": "v2.2",
-    "title_audio_pro": "CRUSTY LAB v2.2 · AUDIO LAB",
-    "title_video_pro": "CRUSTY LAB v2.2 · VIDEO LAB",
+    "version": "v2.3",
+    "title_audio_pro": "CRUSTY LAB v2.3 · AUDIO LAB",
+    "title_video_pro": "CRUSTY LAB v2.3 · VIDEO LAB",
     "add_avatar": "+ ADD ID",
     "default_badge": "CHIEF BOMBER",
     "drop_main": "Drop video / audio, or click to browse",
@@ -94,7 +94,18 @@
     "patch_detected_fmt": "PATCH DETECTED: {code}",
     "patch_load_btn": "LOAD",
     "skin_obsidian_tip": "Skin: Stealth Obsidian",
-    "skin_silver_tip": "Skin: Retro Silver"
+    "skin_silver_tip": "Skin: Retro Silver",
+    "vocal_target_label": "TARGET:",
+    "vocal_target_full": "FULL MIX",
+    "vocal_target_speech": "SPEECH",
+    "vocal_target_music": "MUSIC",
+    "vocal_bg_mix_label": "BG MIX",
+    "vocal_status_standby": "AWAITING CLIP",
+    "vocal_status_isolating_fmt": "ISOLATING {pct}%",
+    "vocal_status_locked": "STEM LOCKED",
+    "vocal_status_retry": "ERR · RETRY",
+    "buff_vocal_iso_fmt": "{mode} · BG {pct}%",
+    "render_stage_vocal_fmt": "Isolating vocal stem ({pct}%)..."
   },
   "presets": {
     "earrape": "EARRAPE",
@@ -185,7 +196,8 @@
       "CYBERCAFE_MIC": "2006 CYBERCAFE MIC",
       "HAUNTED_CCTV": "HAUNTED CCTV",
       "TEMPORAL_FRACTURE": "TEMPORAL FRACTURE",
-      "MULTI_GEN_BUFF": "MULTI-GEN PURIFIED"
+      "MULTI_GEN_BUFF": "MULTI-GEN PURIFIED",
+      "WALMART_MIC": "$2 WALMART MIC"
     }
   },
   "done": {

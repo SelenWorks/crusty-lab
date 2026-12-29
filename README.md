@@ -1,5 +1,5 @@
 <h1>
-<img src="assets/icon.png" width="44" align="absmiddle" alt="CRUSTY LAB" /> CRUSTY LAB v2.2</h1>
+<img src="assets/icon.png" width="44" align="absmiddle" alt="CRUSTY LAB" /> CRUSTY LAB v2.3</h1>
 <p>
   <a href="https://github.com/SelenWorks/crusty-lab/releases/latest"><img src="https://img.shields.io/github/v/release/SelenWorks/crusty-lab?style=flat-square&color=f59e0b" alt="Release" /></a>
   <a href="https://github.com/SelenWorks/crusty-lab/releases/latest"><img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-1f2937?style=flat-square" alt="Platform" /></a>
@@ -10,7 +10,7 @@
 ---
 
 <div align="center">
-  <img src="docs/CRUSTY_LAB_v2.2_Process.gif" alt="CRUSTY LAB v2.2 Live Alchemy Workflow" width="546" />
+  <img src="docs/CRUSTY_LAB_v2.2_Process.gif" alt="CRUSTY LAB Live Alchemy Workflow" width="546" />
   <br />
   <sub><b>Live Alchemy Workflow</b> — <code>LV.0</code> clean footage → Video/Audio mutation &amp; oscilloscope clipping → <code>DETONATE</code> → <code>LV.5 BIOHAZARD</code> card</sub>
 </div>
@@ -20,7 +20,7 @@
 ## Interface & Specimen Cards
 
 <div align="center">
-  <img src="docs/v22_pro_omega.png" alt="CRUSTY LAB v2.2 Pro Lab Cockpit — LV.7 OMEGA" width="88%" />
+  <img src="docs/v22_pro_omega.png" alt="CRUSTY LAB Pro Lab Cockpit — LV.7 OMEGA" width="88%" />
   <br />
   <sub><b>Pro Lab (Stealth Obsidian)</b> — Dual 16:9 CRT + Oscilloscope cockpit at <b>LV.7 OMEGA</b> with <code>ASPECT CONTRAST · 2006 NOKIA RELIC</code> triggered</sub>
 </div>
@@ -50,7 +50,7 @@
 <br />
 
 <div align="center">
-  <img src="docs/v22_normal_silver.png" alt="CRUSTY LAB v2.2 Normal Mode — Retro Silver" width="340" />
+  <img src="docs/v22_normal_silver.png" alt="CRUSTY LAB Normal Mode — Retro Silver" width="340" />
   <br />
   <sub><b>Normal Mode (Retro Silver)</b> — One-click presets &amp; instant rank preview in Braun-inspired silver chassis</sub>
 </div>
@@ -72,6 +72,17 @@ https://github.com/user-attachments/assets/abb5f819-3689-4cb5-8d90-b4a622f6f593
 
 ---
 
+## What's New in v2.3.0 — *Selective Vocal Crust*
+
+- **Pro Lab 3-Way Vocal Isolation (`FULL MIX / SPEECH / MUSIC`)**: Separate human voices from game engines, explosions, or background music completely offline, so you can blow out, pitch-shift, or telephone-filter only the voices while keeping the rest of the clip clean.
+  - **`SPEECH`**: Bundled 48 kHz `DeepFilterNet3` ONNX model (MIT) with sub-sample delay alignment for gameplay clips and noisy environments.
+  - **`MUSIC`**: Bundled `Kim_Vocal_2` (UVR-MDX-NET) ONNX model for clips with heavy BGM or songs.
+- **100% Offline, DirectML GPU-Accelerated**: Both ONNX weights ship directly inside the release with zero cloud downloads. Runs on `onnxruntime-directml` (NVIDIA, AMD, and Intel GPUs) with automatic CPU fallback.
+- **Instant Background Isolation + `BG MIX` (`0%–100%`)**: Toggling `SPEECH` or `MUSIC` separates in the background and caches stems locally so sliders and 3-second previews stay snappy. Blend original background sound at 100% for maximum contrast, or drop it to 0% for isolated vocal chaos.
+- **Hidden Synergy #7 (`★ $2 WALMART MIC`)**: Keep the video and background audio clean while destroying only the voices to trigger the new dot-matrix easter egg, backed by backward-compatible `CRUSTY3` short codes.
+
+---
+
 ## What's New in v2.2.0 — *The Alchemy Lab Update*
 
 ### 1. Dual A/V Hardware Cockpit (`820×720` Pro Lab)
@@ -80,10 +91,10 @@ https://github.com/user-attachments/assets/abb5f819-3689-4cb5-8d90-b4a622f6f593
 - **2 Flagship Achromatic Chassis**: Streamlined down to **Stealth Obsidian** (default) and **Retro Silver** (Braun-inspired light) via the dual-tone title-bar capsule, ensuring zero color clashes with amber/yellow/red hazard LEDs.
 
 ### 2. 3-Axis Alchemy Scoring & 7-Tier Hazard Scale
-Instead of rewarding users for blindly slamming every slider to 100%, `CRUSTY LAB v2.2` evaluates `Chaos × Signal Integrity × Hidden Synergy`:
+Instead of rewarding users for blindly slamming every slider to 100%, `CRUSTY LAB` evaluates `Chaos × Signal Integrity × Hidden Synergy`:
 - **Brute-Force Cap (`LV.3 CYBERCAFE`)**: Single-track maxing hits a physical barrier at `3|4` on the LED gauge.
 - **Mud-Collision Warning (`CHARRED`)**: Stacking destructive conflicts drops signal integrity and highlights offending tracks in thin red — without locking your freedom to export.
-- **6 Hidden Physics & Meme Synergies**: Naturally discover combos like *Aspect Contrast*, *2006 Nokia Relic*, *Cybercafe Mic*, *Haunted CCTV*, *Temporal Fracture*, and *Multi-Gen Buff* to reach **`LV.7 OMEGA · UN BANNED`** (`SEAL SPECIMEN`).
+- **7 Hidden Physics & Meme Synergies**: Naturally discover combos like *Aspect Contrast*, *2006 Nokia Relic*, *Cybercafe Mic*, *Haunted CCTV*, *Temporal Fracture*, *Multi-Gen Buff*, and *$2 Walmart Mic* to reach **`LV.7 OMEGA · UN BANNED`** (`SEAL SPECIMEN`).
 
 ### 3. `CRUSTY3` Offline Short Codes & 3-Tier Specimen Cards
 - **Zero-Server `CRUSTY3` Codes**: Sparse bit-packed Crockford Base32 codes with CRC-6 checksums, comment-section auto-extraction, Tagged / Mystery Patch / Raw copy modes, and non-blocking clipboard auto-sniff on window focus (fully backward-compatible with `CRUSTY2`).
@@ -93,10 +104,10 @@ Instead of rewarding users for blindly slamming every slider to 100%, `CRUSTY LA
 
 ## Core Engine & Features
 
-- **100% Offline & Private**: Bundled FFmpeg + pure local processing. No uploads, no accounts, no telemetry.
+- **100% Offline & Private**: Bundled FFmpeg + bundled ONNX vocal separation models + pure local processing. No uploads, no accounts, no telemetry.
 - **Strictly Decoupled Audio & Video**:
   - **Normal Mode (`460×700`)**: 24 one-click audio presets + 6 video presets + standalone `REVERSE` + Random + Private Recipes.
-  - **Pro Lab (`820×720`)**: Full DSP rack (Gain, Bass, Pitch, Speed, Treble, Crush, Echo, Tremolo, Pan, Lowpass `250–20000 Hz`, Phase Flip) and video shredder rack (Saturation, Contrast & Burn, Pixelate, FPS Drop, Bitrate Starve, Blur, Wide Stretch, Alien Hue, RGB Glitch, Cursed Invert).
+  - **Pro Lab (`820×720`)**: Selective Vocal Target (`FULL MIX / SPEECH / MUSIC` + `BG MIX`), full DSP rack (Gain, Bass, Pitch, Speed, Treble, Crush, Echo, Tremolo, Pan, Lowpass `250–20000 Hz`, Phase Flip), and video shredder rack (Saturation, Contrast & Burn, Pixelate, FPS Drop, Bitrate Starve, Blur, Wide Stretch, Alien Hue, RGB Glitch, Cursed Invert).
 - **Audio & Video Guardrails**: Float-headroom explicit hard-clipper before DC-blocking 35 Hz HPF + speaker-safe limiter, freedom-preserving `Wide Stretch` (`>=64px` even crash floor), and seamless 3-stage chunked reverse for `>30s` media.
 - **Multi-Gen Buff Stacking**: Click *Stack More Buffs* to re-fry outputs (`_CRUSTY` → `_BUFFx2` → `_BUFFx3`) with collision-safe filenames.
 - **7 Languages**: `EN` (default), `中文`, `日本語`, `한국어`, `ES`, `RU`, `PT-BR` with live hot-switching.
@@ -107,8 +118,8 @@ Instead of rewarding users for blindly slamming every slider to 100%, `CRUSTY LA
 
 | Package | Size | Description |
 | :--- | :---: | :--- |
-| [**`CRUSTY_LAB_v2.2_Setup.exe`**](https://github.com/SelenWorks/crusty-lab/releases/download/v2.2.0/CRUSTY_LAB_v2.2_Setup.exe) | 134.2 MB | Recommended installer with desktop shortcut |
-| [**`CRUSTY_LAB_v2.2_Win64_Portable.zip`**](https://github.com/SelenWorks/crusty-lab/releases/download/v2.2.0/CRUSTY_LAB_v2.2_Win64_Portable.zip) | 191.0 MB | Zero-install portable archive — unzip & run |
+| [**`CRUSTY_LAB_v2.3_Setup.exe`**](https://github.com/SelenWorks/crusty-lab/releases/download/v2.3.0/CRUSTY_LAB_v2.3_Setup.exe) | 243.1 MB | Recommended installer with FFmpeg & both offline ONNX models included |
+| [**`CRUSTY_LAB_v2.3_Win64_Portable.zip`**](https://github.com/SelenWorks/crusty-lab/releases/download/v2.3.0/CRUSTY_LAB_v2.3_Win64_Portable.zip) | 323.8 MB | Zero-install portable archive — unzip & run |
 
 > **SmartScreen note**: Because this is an unsigned indie open-source release, Windows may show a SmartScreen warning. Click **More info → Run anyway**, or build from source below.
 
@@ -117,7 +128,7 @@ Instead of rewarding users for blindly slamming every slider to 100%, `CRUSTY LA
 ## Run from Source
 
 ```bash
-git clone [https://github.com/SelenWorks/crusty-lab.git](https://github.com/SelenWorks/crusty-lab.git)
+git clone https://github.com/SelenWorks/crusty-lab.git
 cd crusty-lab
 python -m venv .venv
 .venv\Scripts\activate
@@ -129,8 +140,8 @@ python main.py
 
 ## License
 
-Released under the [MIT License](LICENSE). Third-party notices (including bundled FFmpeg) are listed in [`THIRD_PARTY_LICENSES.txt`](THIRD_PARTY_LICENSES.txt).
+Released under the [MIT License](LICENSE). Third-party notices (including bundled FFmpeg and ONNX models) are listed in [`THIRD_PARTY_LICENSES.txt`](THIRD_PARTY_LICENSES.txt).
 
 <div align="center">
-  <sub>Built with craft and chaos by <a href="https://github.com/SelenWorks">SelenWorks</a> · CRUSTY LAB v2.2</sub>
+  <sub>Built with craft and chaos by <a href="https://github.com/SelenWorks">SelenWorks</a> · CRUSTY LAB v2.3</sub>
 </div>

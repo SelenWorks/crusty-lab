@@ -115,6 +115,13 @@ const state = {
   reverseAudio: false,
   reverseVideoSync: true,
 
+  // v2.3 Pro-Lab Vocal Isolation Target & Background Stem State
+  vocalMode: "full",                 // 'full' | 'speech' | 'music' (Pro Lab exclusive)
+  bgMix: 1.0,                        // 0.0 .. 1.0
+  vocalSepStatus: "idle",            // 'idle' | 'running' | 'ready' | 'error'
+  vocalSepProgress: 0,
+  vocalSepError: "",
+
   audioLab: {
     gain: 0, bass: 0, pitch: 1.0, speed: 1.0,
     treble: 0, lowpass: 20000, crush: 0, echo: 0, tremolo: 0, pan: 0, phase_flip: false
@@ -296,6 +303,10 @@ function setMascotState(key, idx = null, warningKey = "") {
 
 function formatRenderStageText(st) {
   if (!st || !st.stage) return "";
+  if (st.stage === "vocal_sep") {
+    return t("app.render_stage_vocal_fmt", "Isolating vocal stem ({pct}%)...")
+      .replace("{pct}", String(st.pct || 0));
+  }
   if (st.stage === "slice") return t("app.render_stage_slice");
   if (st.stage === "chunk") {
     return t("app.render_stage_chunk_fmt")
@@ -304,6 +315,166 @@ function formatRenderStageText(st) {
   }
   if (st.stage === "mux") return t("app.render_stage_mux");
   return "";
+}
+
+// ---- v2.3 Pro-Lab Background Vocal Isolation Controller ----
+let vocalPollTimer = null;
+
+function stopVocalStatusPoll() {
+  if (vocalPollTimer !== null) {
+    clearInterval(vocalPollTimer);
+    vocalPollTimer = null;
+  }
+}
+
+function syncVocalTargetUi() {
+  const vm = (state.vocalMode === "speech" || state.vocalMode === "music") ? state.vocalMode : "full";
+  if ($("btnVocalFull")) $("btnVocalFull").classList.toggle("active", vm === "full");
+  if ($("btnVocalSpeech")) $("btnVocalSpeech").classList.toggle("active", vm === "speech");
+  if ($("btnVocalMusic")) $("btnVocalMusic").classList.toggle("active", vm === "music");
+
+  const subRow = $("vocalTargetSubRow");
+  if (subRow) {
+    subRow.classList.toggle("collapsed", vm === "full");
+  }
+
+  const pctVal = Math.max(0, Math.min(100, Math.round((Number(state.bgMix) || 0) * 100)));
+  if ($("bgMixSlider")) $("bgMixSlider").value = String(pctVal);
+  if ($("bgMixPctText")) $("bgMixPctText").textContent = `${pctVal}%`;
+
+  const statusBtn = $("btnVocalStemStatus");
+  const statusTxt = $("vocalStemStatusText");
+  if (!statusBtn || !statusTxt) return;
+
+  statusBtn.classList.remove("is-idle", "is-running", "is-ready", "is-error");
+  statusBtn.title = "";
+
+  if (!state.currentFile || !state.currentFile.ok) {
+    statusBtn.classList.add("is-idle");
+    statusBtn.disabled = true;
+    statusTxt.textContent = t("app.vocal_status_standby", "AWAITING CLIP");
+    return;
+  }
+
+  if (!state.currentFile.has_audio) {
+    statusBtn.classList.add("is-error");
+    statusBtn.disabled = true;
+    statusTxt.textContent = t("app.drop_no_audio_tag", "NO AUDIO");
+    return;
+  }
+
+  if (state.vocalSepStatus === "running") {
+    statusBtn.classList.add("is-running");
+    statusBtn.disabled = true;
+    statusTxt.textContent = t("app.vocal_status_isolating_fmt", "ISOLATING {pct}%")
+      .replace("{pct}", String(Math.max(0, Math.min(100, Math.round(state.vocalSepProgress || 0)))));
+  } else if (state.vocalSepStatus === "ready") {
+    statusBtn.classList.add("is-ready");
+    statusBtn.disabled = true;
+    statusTxt.textContent = t("app.vocal_status_locked", "STEM LOCKED");
+  } else if (state.vocalSepStatus === "error") {
+    statusBtn.classList.add("is-error");
+    statusBtn.disabled = false;
+    statusBtn.title = state.vocalSepError || "";
+    statusTxt.textContent = t("app.vocal_status_retry", "ERR · RETRY");
+  } else {
+    statusBtn.classList.add("is-idle");
+    statusBtn.disabled = true;
+    statusTxt.textContent = t("app.vocal_status_standby", "AWAITING CLIP");
+  }
+}
+
+function startVocalStatusPolling() {
+  stopVocalStatusPoll();
+  vocalPollTimer = setInterval(async () => {
+    if (!window.pywebview || !window.pywebview.api) return;
+    if (state.uiMode !== "pro" || (state.vocalMode !== "speech" && state.vocalMode !== "music")) {
+      stopVocalStatusPoll();
+      return;
+    }
+    try {
+      const st = await window.pywebview.api.get_vocal_separation_status();
+      if (!st) return;
+      if (st.mode && st.mode !== state.vocalMode && st.status !== "idle") return;
+      state.vocalSepStatus = st.status || "idle";
+      state.vocalSepProgress = Number(st.progress || 0);
+      state.vocalSepError = st.error || "";
+      syncVocalTargetUi();
+      if (state.vocalSepStatus !== "running") {
+        stopVocalStatusPoll();
+      }
+    } catch (_) {
+      stopVocalStatusPoll();
+    }
+  }, 220);
+}
+
+async function triggerBackgroundVocalSeparation() {
+  stopVocalStatusPoll();
+  if (state.uiMode !== "pro" || (state.vocalMode !== "speech" && state.vocalMode !== "music")) {
+    syncVocalTargetUi();
+    return;
+  }
+  if (!state.currentFile || !state.currentFile.ok || !state.currentFile.has_audio) {
+    state.vocalSepStatus = (state.currentFile && !state.currentFile.has_audio) ? "error" : "idle";
+    state.vocalSepProgress = 0;
+    syncVocalTargetUi();
+    return;
+  }
+  if (!window.pywebview || !window.pywebview.api || typeof window.pywebview.api.start_vocal_separation !== "function") {
+    return;
+  }
+
+  state.vocalSepStatus = "running";
+  state.vocalSepProgress = 0;
+  state.vocalSepError = "";
+  syncVocalTargetUi();
+
+  try {
+    const snap = await window.pywebview.api.start_vocal_separation(state.currentFile.path, state.vocalMode);
+    if (!snap) return;
+    if (snap.mode && snap.mode !== state.vocalMode && state.vocalMode !== "full") return;
+    state.vocalSepStatus = snap.status || "idle";
+    state.vocalSepProgress = Number(snap.progress || 0);
+    state.vocalSepError = snap.error || "";
+    syncVocalTargetUi();
+    if (state.vocalSepStatus === "running") {
+      startVocalStatusPolling();
+    }
+  } catch (err) {
+    state.vocalSepStatus = "error";
+    state.vocalSepError = String(err);
+    syncVocalTargetUi();
+  }
+}
+
+async function setVocalTargetMode(nextMode, stopPreviewsFirst = true) {
+  const norm = (nextMode === "speech" || nextMode === "music") ? nextMode : "full";
+  if (stopPreviewsFirst && (state.isAudioPreviewPlaying || state.isAudioPreviewLoading)) {
+    stopAudioPreviewLocal();
+    if (window.pywebview && window.pywebview.api) {
+      window.pywebview.api.cancel_all_previews();
+    }
+  }
+
+  if (norm === "full") {
+    stopVocalStatusPoll();
+    state.vocalMode = "full";
+    state.vocalSepStatus = "idle";
+    state.vocalSepProgress = 0;
+    state.vocalSepError = "";
+    syncVocalTargetUi();
+    refreshBuffsAndMeter();
+    if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.cancel_vocal_separation === "function") {
+      await window.pywebview.api.cancel_vocal_separation();
+    }
+    return;
+  }
+
+  state.vocalMode = norm;
+  syncVocalTargetUi();
+  refreshBuffsAndMeter();
+  await triggerBackgroundVocalSeparation();
 }
 
 function syncReverseButtonsUi() {
@@ -665,9 +836,9 @@ async function syncLayoutMode(resizeWindow = true) {
   $("btnGlobalNormal").classList.toggle("active", !isPro);
   $("btnGlobalPro").classList.toggle("active", isPro);
 
-  // Unified brand `CRUSTY LAB v2.2` across all 7 languages
-  document.title = "CRUSTY LAB v2.2";
-  $("brandTitleText").textContent = "CRUSTY LAB v2.2";
+  // Unified brand `CRUSTY LAB v2.3` across all 7 languages
+  document.title = "CRUSTY LAB v2.3";
+  $("brandTitleText").textContent = "CRUSTY LAB v2.3";
   if (isPro && state.activeDomain === "audio") {
     $("brandVerText").textContent = t("app.pro_sub_audio", "· AUDIO LAB");
   } else if (isPro && state.activeDomain === "video") {
@@ -710,11 +881,28 @@ async function syncLayoutMode(resizeWindow = true) {
   }
 
   syncReverseButtonsUi();
+  syncVocalTargetUi();
   refreshBuffsAndMeter();
   syncPreviewButtonsUi();
 
   if (resizeWindow && window.pywebview && window.pywebview.api) {
     await window.pywebview.api.set_window_expanded(isPro);
+  }
+
+  // Standard Mode (460x700) is strictly FULL MIX; Pro Mode resumes background stem check if SPEECH/MUSIC is armed
+  if (!isPro) {
+    if (state.vocalSepStatus === "running") {
+      stopVocalStatusPoll();
+      state.vocalSepStatus = "idle";
+      state.vocalSepProgress = 0;
+      if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.cancel_vocal_separation === "function") {
+        window.pywebview.api.cancel_vocal_separation();
+      }
+    }
+  } else if (state.vocalMode === "speech" || state.vocalMode === "music") {
+    if (state.currentFile && state.currentFile.ok && state.currentFile.has_audio && state.vocalSepStatus === "idle") {
+      triggerBackgroundVocalSeparation();
+    }
   }
 
   // Always keep both monitors live & up to date in Pro Dual-Monitor view!
@@ -1371,6 +1559,25 @@ function collectActiveBuffs() {
         }
       });
     }
+  }
+
+  if (state.uiMode === "pro" && (state.vocalMode === "speech" || state.vocalMode === "music")) {
+    hasAudioBuff = true;
+    const modeTag = state.vocalMode === "speech"
+      ? t("app.vocal_target_speech", "SPEECH")
+      : t("app.vocal_target_music", "MUSIC");
+    const bgPct = Math.round((Number(state.bgMix) || 0) * 100);
+    const isoIcon = state.vocalMode === "speech" ? "🎙️" : "🎵";
+    const isoLbl = t("app.buff_vocal_iso_fmt", "{mode} · BG {pct}%")
+      .replace("{mode}", modeTag)
+      .replace("{pct}", String(bgPct));
+    buffs.push({
+      label: `${isoIcon} ${isoLbl}`,
+      remove: () => {
+        state.bgMix = 1.0;
+        setVocalTargetMode("full", false);
+      }
+    });
   }
 
   if (state.reverseAudio) {
@@ -2081,6 +2288,9 @@ async function applyDecodedCrusty3ToWorkbench(dec, alsoSaveVault = false) {
   if (!dec || !dec.ok) return false;
   await stopAllPreviews(true);
 
+  const importedVocalMode = (dec.vocalMode === "speech" || dec.vocalMode === "music") ? dec.vocalMode : "full";
+  const importedBgMix = typeof dec.bgMix === "number" ? Math.max(0, Math.min(1, dec.bgMix)) : 1.0;
+
   if (dec.hasAudio) {
     Object.assign(state.audioLab, state.defaults.audio_lab, dec.audioLab);
     state.reverseAudio = Boolean(dec.reverseAudio);
@@ -2091,6 +2301,21 @@ async function applyDecodedCrusty3ToWorkbench(dec, alsoSaveVault = false) {
       const sv = await window.pywebview.api.save_custom_recipe("audio", dec.shortCode, { ...state.audioLab });
       if (sv && sv.ok) state.recipes = sv.recipes;
     }
+  }
+
+  state.vocalMode = importedVocalMode;
+  state.bgMix = importedVocalMode === "full" ? 1.0 : importedBgMix;
+  if (importedVocalMode === "full") {
+    stopVocalStatusPoll();
+    state.vocalSepStatus = "idle";
+    state.vocalSepProgress = 0;
+    if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.cancel_vocal_separation === "function") {
+      window.pywebview.api.cancel_vocal_separation();
+    }
+  } else if (state.uiMode !== "pro") {
+    state.uiMode = "pro";
+    state.activeDomain = "audio";
+    await syncLayoutMode(true);
   }
 
   if (dec.hasVideo) {
@@ -2106,12 +2331,16 @@ async function applyDecodedCrusty3ToWorkbench(dec, alsoSaveVault = false) {
 
   state.currentLoadedCode = dec.shortCode;
   syncReverseButtonsUi();
+  syncVocalTargetUi();
   syncAllSliders();
   clearAllSliderHighlights();
   renderAudioPresetsAndVault();
   renderVideoPresetsAndVault();
   refreshBuffsAndMeter();
   drawOscilloscope();
+  if (state.uiMode === "pro" && importedVocalMode !== "full") {
+    triggerBackgroundVocalSeparation();
+  }
   if (state.uiMode === "pro" && state.currentFile && state.currentFile.has_video) {
     scheduleVideoFramePreview(true);
   }
@@ -2145,6 +2374,8 @@ async function importAnyShareText(rawText, saveToVault = true) {
             state.selectedPresetId = null;
             Object.assign(state.audioLab, state.defaults.audio_lab, res.entry.params);
             state.audioSource = "custom";
+            state.bgMix = 1.0;
+            await setVocalTargetMode("full", false);
           } else {
             state.selectedCustomVideoId = res.entry.id;
             state.activeVideoPreset = res.entry.name;
@@ -2308,6 +2539,13 @@ function applyLoadedMedia(info, resetComboChain = true) {
     showToast(t("warnings.large_file_notice"));
   }
 
+  if (info.path !== prevPath) {
+    stopVocalStatusPoll();
+    state.vocalSepStatus = "idle";
+    state.vocalSepProgress = 0;
+    state.vocalSepError = "";
+  }
+
   if (info.has_video) {
     // Pre-cache reference frame bitmap into RAM even if loaded in Normal Mode so Pro CRT is 0ms instant!
     setTimeout(() => {
@@ -2318,10 +2556,23 @@ function applyLoadedMedia(info, resetComboChain = true) {
   }
 
   syncLayoutMode(false);
+  if (state.uiMode === "pro" && (state.vocalMode === "speech" || state.vocalMode === "music")) {
+    triggerBackgroundVocalSeparation();
+  }
 }
 
 function clearAllActiveEffects(cleanBackend = true) {
   stopAllPreviews(cleanBackend);
+  stopVocalStatusPoll();
+  state.vocalMode = "full";
+  state.bgMix = 1.0;
+  state.vocalSepStatus = "idle";
+  state.vocalSepProgress = 0;
+  state.vocalSepError = "";
+  if (cleanBackend && window.pywebview && window.pywebview.api && typeof window.pywebview.api.cancel_vocal_separation === "function") {
+    window.pywebview.api.cancel_vocal_separation();
+  }
+  syncVocalTargetUi();
   state.audioSource = "none";
   state.selectedPresetId = null;
   state.selectedCustomAudioId = null;
@@ -2415,6 +2666,10 @@ function buildJobPayload() {
     Boolean(state.reverseVideoSync) &&
     Boolean(state.currentFile && state.currentFile.kind === "video");
 
+  const effectiveVocalMode = (state.uiMode === "pro" && (state.vocalMode === "speech" || state.vocalMode === "music"))
+    ? state.vocalMode
+    : "full";
+
   return {
     input_path: state.currentFile ? state.currentFile.path : null,
     original_source_path: state.originalSourcePath,
@@ -2425,6 +2680,8 @@ function buildJobPayload() {
     custom_audio_params: customAudioRec ? customAudioRec.params : null,
     custom_audio_name: customAudioRec ? customAudioRec.name : null,
     audio_lab: { ...state.audioLab },
+    vocal_mode: effectiveVocalMode,
+    bg_mix: effectiveVocalMode === "full" ? 1.0 : Number(state.bgMix),
     reverse_audio: state.reverseAudio,
     reverse_video: wantVideoReverse,
     active_video_preset: state.activeVideoPresetKind === "builtin" ? state.activeVideoPreset : null,
@@ -2745,6 +3002,12 @@ function applyAllTranslations() {
   $("lblTabVideo").textContent = t("app.tab_video");
   $("lblReverse").textContent = t("app.reverse");
   if ($("lblReversePro")) $("lblReversePro").textContent = t("app.reverse");
+  if ($("lblVocalTarget")) $("lblVocalTarget").textContent = t("app.vocal_target_label", "TARGET:");
+  if ($("btnVocalFull")) $("btnVocalFull").textContent = t("app.vocal_target_full", "FULL MIX");
+  if ($("btnVocalSpeech")) $("btnVocalSpeech").textContent = t("app.vocal_target_speech", "SPEECH");
+  if ($("btnVocalMusic")) $("btnVocalMusic").textContent = t("app.vocal_target_music", "MUSIC");
+  if ($("lblBgMix")) $("lblBgMix").textContent = t("app.vocal_bg_mix_label", "BG MIX");
+  syncVocalTargetUi();
 
   $("catBtnBoom").textContent = t("app.cat_boom");
   $("catBtnVoice").textContent = t("app.cat_voice");
@@ -2855,7 +3118,7 @@ function applyAllTranslations() {
   $("lblSecAbout").textContent = t("settings.sec_about");
   $("lblFfmpegStatus").textContent = t("settings.ffmpeg_status");
   $("lblAlwaysOnTop").textContent = t("settings.always_on_top");
-  $("btnOpenGithub").textContent = `CRUSTY LAB v2.2 · ${t("settings.github_link")}`;
+  $("btnOpenGithub").textContent = `CRUSTY LAB v2.3 · ${t("settings.github_link")}`;
   $("lblDisclaimer").textContent = t("settings.disclaimer");
   $("btnCloseSettingsBottom").textContent = t("app.close_settings_btn");
 
@@ -3084,6 +3347,46 @@ function bindAllEvents() {
   $("toggleReverse").addEventListener("click", toggleRevHandler);
   if ($("toggleReversePro")) $("toggleReversePro").addEventListener("click", toggleRevHandler);
 
+  // v2.3 Pro-Lab Vocal Isolation Target Strip Events
+  document.querySelectorAll("#vocalModeSeg .vocal-seg-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const picked = btn.dataset.vmode || "full";
+      if (state.vocalMode === picked) return;
+      playClickSfx();
+      await setVocalTargetMode(picked, true);
+    });
+  });
+
+  if ($("bgMixSlider")) {
+    $("bgMixSlider").addEventListener("input", (e) => {
+      const pct = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+      state.bgMix = Math.round(pct) / 100;
+      if ($("bgMixPctText")) $("bgMixPctText").textContent = `${Math.round(pct)}%`;
+      playSliderTickSfx();
+      if (state.isAudioPreviewPlaying || state.isAudioPreviewLoading) {
+        stopAudioPreviewLocal();
+        if (window.pywebview && window.pywebview.api) window.pywebview.api.cancel_all_previews();
+      }
+      refreshBuffsAndMeter();
+    });
+    const resetBgMix = () => {
+      playClickSfx();
+      state.bgMix = 1.0;
+      syncVocalTargetUi();
+      refreshBuffsAndMeter();
+    };
+    $("bgMixSlider").addEventListener("dblclick", resetBgMix);
+    if ($("lblBgMix")) $("lblBgMix").addEventListener("dblclick", resetBgMix);
+  }
+
+  if ($("btnVocalStemStatus")) {
+    $("btnVocalStemStatus").addEventListener("click", async () => {
+      if (state.vocalSepStatus !== "error") return;
+      playClickSfx();
+      await triggerBackgroundVocalSeparation();
+    });
+  }
+
   document.querySelectorAll("#audioCatTabs .subcat-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       playClickSfx();
@@ -3142,11 +3445,19 @@ function bindAllEvents() {
   $("btnAudioReset").addEventListener("click", async () => {
     playClickSfx();
     await stopAllPreviews(true);
-    const hadAny = isAudioLabDirty() || state.audioSource !== "none" || Boolean(state.selectedPresetId) || Boolean(state.selectedCustomAudioId);
+    const hadAny =
+      isAudioLabDirty() ||
+      state.audioSource !== "none" ||
+      Boolean(state.selectedPresetId) ||
+      Boolean(state.selectedCustomAudioId) ||
+      state.vocalMode !== "full" ||
+      Math.abs(state.bgMix - 1.0) > 0.005;
     Object.assign(state.audioLab, state.defaults.audio_lab);
     state.selectedPresetId = null;
     state.selectedCustomAudioId = null;
     state.audioSource = "none";
+    state.bgMix = 1.0;
+    await setVocalTargetMode("full", false);
     syncAllSliders();
     clearAllSliderHighlights($("viewAudioLab"));
     renderAudioPresetsAndVault();

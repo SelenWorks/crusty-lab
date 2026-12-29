@@ -1,6 +1,6 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """
-CRUSTY LAB v2.1
+CRUSTY LAB v2.3
 Portable --onedir --noupx PyInstaller Packaging, Inno Setup Compilation & Clean-Environment Verification
 """
 
@@ -23,8 +23,13 @@ DIST_ROOT = os.path.join(PROJECT_DIR, "dist")
 BUILD_ROOT = os.path.join(PROJECT_DIR, "build")
 APP_FOLDER_NAME = "CRUSTY LAB"
 EXE_NAME = f"{APP_FOLDER_NAME}.exe"
-ZIP_NAME = "CRUSTY_LAB_v2.1_Win64_Portable.zip"
+ZIP_NAME = "CRUSTY_LAB_v2.3_Win64_Portable.zip"
+SETUP_EXE_NAME = "CRUSTY_LAB_v2.3_Setup.exe"
 ISS_SCRIPT = os.path.join(PROJECT_DIR, "crusty_setup.iss")
+REQUIRED_ONNX_MODELS = (
+    "DeepFilterNet3.onnx",
+    "Kim_Vocal_2.onnx",
+)
 
 
 def find_system_ffmpeg_pair() -> tuple[str, str]:
@@ -79,6 +84,10 @@ def main() -> None:
     assert not os.path.exists(os.path.join(PROJECT_DIR, "assets", "avatar.png")), "Redline violation: avatar.png in assets!"
     assert not os.path.exists(os.path.join(PROJECT_DIR, "ui", "avatar.png")), "Redline violation: avatar.png in ui!"
 
+    for model_fname in REQUIRED_ONNX_MODELS:
+        model_src = os.path.join(PROJECT_DIR, "models", model_fname)
+        assert os.path.isfile(model_src), f"Missing required offline ONNX weight: {model_src}"
+
     print(f"[2/7] Running PyInstaller (--onedir --noupx --noconsole --name '{APP_FOLDER_NAME}')...")
     pyi_cmd = [
         sys.executable,
@@ -99,12 +108,34 @@ def main() -> None:
         "locales;locales",
         "--add-data",
         "assets;assets",
+        "--add-data",
+        "models/DeepFilterNet3.onnx;models",
+        "--add-data",
+        "models/Kim_Vocal_2.onnx;models",
         "--collect-all",
         "webview",
         "--collect-all",
         "pythonnet",
         "--collect-all",
         "clr_loader",
+        "--collect-binaries",
+        "onnxruntime",
+        "--collect-data",
+        "onnxruntime",
+        "--hidden-import",
+        "onnxruntime",
+        "--hidden-import",
+        "onnxruntime.capi._pybind_state",
+        "--hidden-import",
+        "scipy.signal",
+        "--hidden-import",
+        "scipy.io.wavfile",
+        "--exclude-module",
+        "torch",
+        "--exclude-module",
+        "torchaudio",
+        "--exclude-module",
+        "test_vocal_sep",
         "main.py",
     ]
     subprocess.run(pyi_cmd, check=True)
@@ -112,6 +143,18 @@ def main() -> None:
     app_dir = os.path.join(DIST_ROOT, APP_FOLDER_NAME)
     exe_path = os.path.join(app_dir, EXE_NAME)
     assert os.path.isfile(exe_path), f"Packaged exe not found: {exe_path}"
+
+    # Ensure dev/test artifacts (test_vocal_sep.py, test_out_*.mp4) never enter the packaged build
+    for root, _dirs, files in os.walk(app_dir):
+        for fn in files:
+            low = fn.lower()
+            if low == "test_vocal_sep.py" or (low.startswith("test_out_") and low.endswith(".mp4")):
+                os.remove(os.path.join(root, fn))
+
+    internal_dir = os.path.join(app_dir, "_internal")
+    for model_fname in REQUIRED_ONNX_MODELS:
+        bundled_model = os.path.join(internal_dir, "models", model_fname)
+        assert os.path.isfile(bundled_model), f"Bundled ONNX model missing in _internal/models: {bundled_model}"
 
     print("[3/7] Bundling ffmpeg.exe, ffprobe.exe, icon assets, and open-source notices...")
     shutil.copy2(sys_ffmpeg, os.path.join(app_dir, "ffmpeg.exe"))
@@ -174,7 +217,7 @@ def main() -> None:
     if iscc and os.path.isfile(ISS_SCRIPT):
         print(f"[6/7] Compiling Inno Setup installer via {iscc} ...")
         subprocess.run([iscc, ISS_SCRIPT], cwd=PROJECT_DIR, check=True)
-        cand_setup = os.path.join(DIST_ROOT, "CRUSTY_LAB_v2.1_Setup.exe")
+        cand_setup = os.path.join(DIST_ROOT, SETUP_EXE_NAME)
         if os.path.isfile(cand_setup):
             setup_exe_path = cand_setup
     else:

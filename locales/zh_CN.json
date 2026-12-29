@@ -6,9 +6,9 @@
   },
   "app": {
     "title": "CRUSTY LAB",
-    "version": "v2.2",
-    "title_audio_pro": "CRUSTY LAB v2.2 · 音频专家模式",
-    "title_video_pro": "CRUSTY LAB v2.2 · 画面专家模式",
+    "version": "v2.3",
+    "title_audio_pro": "CRUSTY LAB v2.3 · 音频专家模式",
+    "title_video_pro": "CRUSTY LAB v2.3 · 画面专家模式",
     "add_avatar": "+ 添加头像",
     "default_badge": "首席炸音官",
     "drop_main": "拖入视频 / 音频，或点击选择",
@@ -94,7 +94,18 @@
     "patch_detected_fmt": "检测到配方短码: {code}",
     "patch_load_btn": "载入",
     "skin_obsidian_tip": "皮肤：暗黑曜石",
-    "skin_silver_tip": "皮肤：博朗工业银白"
+    "skin_silver_tip": "皮肤：博朗工业银白",
+    "vocal_target_label": "作用目标:",
+    "vocal_target_full": "全轨混炸",
+    "vocal_target_speech": "仅炸对白",
+    "vocal_target_music": "仅炸歌声",
+    "vocal_bg_mix_label": "背景原声",
+    "vocal_status_standby": "等待素材",
+    "vocal_status_isolating_fmt": "人声剥离 {pct}%",
+    "vocal_status_locked": "人声已锁定",
+    "vocal_status_retry": "失败 · 点此重试",
+    "buff_vocal_iso_fmt": "{mode} · 背景 {pct}%",
+    "render_stage_vocal_fmt": "正在离线剥离人声干音 ({pct}%)..."
   },
   "presets": {
     "earrape": "极限炸音",
@@ -185,7 +196,8 @@
       "CYBERCAFE_MIC": "千禧网吧爆麦",
       "HAUNTED_CCTV": "午夜监控鬼片",
       "TEMPORAL_FRACTURE": "时空错位裂隙",
-      "MULTI_GEN_BUFF": "多代包浆提纯"
+      "MULTI_GEN_BUFF": "多代包浆提纯",
+      "WALMART_MIC": "9块9包邮战损麦"
     }
   },
   "done": {

@@ -229,7 +229,7 @@ class UserStore:
         vault = self.load_recipes()
         payload = {
             "app": "CRUSTY_LAB_V2",
-            "version": "2.2",
+            "version": "2.3",
             "audio": vault["audio"],
             "video": vault["video"],
         }
@@ -324,4 +324,6 @@ def decode_share_code(code_text: str) -> dict[str, Any]:
         "kind": kind,
         "name": str(obj.get("n") or ("Shared Poison" if kind == "audio" else "Shared Ruin"))[:40],
         "params": params,
+        "vocal_mode": "full",
+        "bg_mix": 1.0,
     }

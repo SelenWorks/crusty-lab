@@ -6,9 +6,9 @@
   },
   "app": {
     "title": "CRUSTY LAB",
-    "version": "v2.2",
-    "title_audio_pro": "CRUSTY LAB v2.2 · 오디오 랩",
-    "title_video_pro": "CRUSTY LAB v2.2 · 비디오 랩",
+    "version": "v2.3",
+    "title_audio_pro": "CRUSTY LAB v2.3 · 오디오 랩",
+    "title_video_pro": "CRUSTY LAB v2.3 · 비디오 랩",
     "add_avatar": "+ 프로필 추가",
     "default_badge": "수석 고막폭격기",
     "drop_main": "영상 / 오디오를 끌어다 놓거나 클릭해서 선택",
@@ -94,7 +94,18 @@
     "patch_detected_fmt": "패치 코드 감지됨: {code}",
     "patch_load_btn": "불러오기",
     "skin_obsidian_tip": "스킨: 스텔스 옵시디언",
-    "skin_silver_tip": "스킨: 레트로 실버"
+    "skin_silver_tip": "스킨: 레트로 실버",
+    "vocal_target_label": "타겟:",
+    "vocal_target_full": "전체 믹스",
+    "vocal_target_speech": "음성만",
+    "vocal_target_music": "보컬만",
+    "vocal_bg_mix_label": "배경음",
+    "vocal_status_standby": "파일 대기",
+    "vocal_status_isolating_fmt": "분리 중 {pct}%",
+    "vocal_status_locked": "스템 잠금됨",
+    "vocal_status_retry": "오류 · 재시도",
+    "buff_vocal_iso_fmt": "{mode} · 배경 {pct}%",
+    "render_stage_vocal_fmt": "오프라인 보컬 분리 중 ({pct}%)..."
   },
   "presets": {
     "earrape": "극한 고막파괴",
@@ -185,7 +196,8 @@
       "CYBERCAFE_MIC": "PC방 폭발 마이크",
       "HAUNTED_CCTV": "심야 공포 CCTV",
       "TEMPORAL_FRACTURE": "시공간 역행 균열",
-      "MULTI_GEN_BUFF": "다세대 숙성 정제"
+      "MULTI_GEN_BUFF": "다세대 숙성 정제",
+      "WALMART_MIC": "다이소 2천원 폭발마이크"
     }
   },
   "done": {

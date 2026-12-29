@@ -70,7 +70,7 @@ def verify_python_migration_and_locales() -> None:
         with open(os.path.join(locales_dir, f"{lc}.json"), "r", encoding="utf-8") as fp:
             data = json.load(fp)
         assert data["app"]["title"] == "CRUSTY LAB"
-        assert data["app"]["version"] == "v2.2", f"{lc} version not updated to v2.2"
+        assert data["app"]["version"] == "v2.3", f"{lc} version not updated to v2.3"
         kset = collect_flat_keys(data)
         if en_keys is None:
             en_keys = kset

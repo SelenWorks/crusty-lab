@@ -133,11 +133,31 @@
     return Math.abs(n - spec.def) > Math.max(0.04, (spec.step || 1) * 0.25);
   }
 
+  function normalizeVocalMode(rawMode, uiMode) {
+    if (uiMode === "normal") return "full";
+    const m = String(rawMode || "full").trim().toLowerCase();
+    return (m === "speech" || m === "music") ? m : "full";
+  }
+
+  function normalizeBgMix(rawMix) {
+    if (rawMix === undefined || rawMix === null) return 1.0;
+    const n = Number(rawMix);
+    if (Number.isNaN(n) || !Number.isFinite(n)) return 1.0;
+    return clamp(n, 0.0, 1.0);
+  }
+
   function resolveEffectiveState(st) {
     const s = st || {};
     const isPureAudio = Boolean(s.currentFile && s.currentFile.kind === "audio");
     const buffCount = Math.max(1, Number(s.comboCount || s.buff_count || 1));
     const reverseFlag = Boolean(s.reverseAudio !== undefined ? s.reverseAudio : (s.audioLab && s.audioLab.reverse));
+    const vocalMode = normalizeVocalMode(
+      s.vocalMode !== undefined ? s.vocalMode : s.vocal_mode,
+      s.uiMode
+    );
+    const bgMix = vocalMode === "full"
+      ? 1.0
+      : normalizeBgMix(s.bgMix !== undefined ? s.bgMix : s.bg_mix);
 
     const effAudio = defaultAudioMap();
     if (s.audioSource === "preset" && s.selectedPresetId && AUDIO_PRESET_EQUIV[s.selectedPresetId]) {
@@ -193,6 +213,8 @@
       video: effVideo,
       isPureAudio,
       buffCount,
+      vocalMode,
+      bgMix,
       isBuiltInAudioPresetOnly: Boolean(s.audioSource === "preset" && s.selectedPresetId)
     };
   }
@@ -210,7 +232,15 @@
   // ==========================================================================
 
   function evaluateAlchemy(inputState) {
-    const { audio: a, video: v, isPureAudio, buffCount, isBuiltInAudioPresetOnly } = resolveEffectiveState(inputState);
+    const {
+      audio: a,
+      video: v,
+      isPureAudio,
+      buffCount,
+      vocalMode,
+      bgMix,
+      isBuiltInAudioPresetOnly
+    } = resolveEffectiveState(inputState);
 
     // Normalize Audio intensities to 0..100% scale for uniform physical slider travel
     const gainPosPct = a.gain > 0 ? (a.gain / 60) * 100 : 0;
@@ -240,6 +270,7 @@
     const rgbPct = v.rgb_glitch;
 
     // Axis 1: Chaos (Diminishing-return exponential saturation curve c = 1 - exp(-2.2 * rawSum))
+    const vocalBgAtten = (vocalMode !== "full" && bgMix < 0.99) ? (0.12 * (1.0 - bgMix)) : 0;
     const rawAudio =
       0.34 * (gainAnyPct / 100) +
       0.22 * (bassAnyPct / 100) +
@@ -252,7 +283,8 @@
       0.11 * (tremoloPct / 100) +
       0.09 * (panPct / 100) +
       (a.phase_flip ? 0.11 : 0) +
-      (a.reverse ? 0.15 : 0);
+      (a.reverse ? 0.15 : 0) +
+      vocalBgAtten;
 
     const rawVideo = isPureAudio
       ? 0
@@ -433,6 +465,18 @@
       reactions.push({ id: "MULTI_GEN_BUFF", mult: buffCount >= 3 ? 1.40 : 1.25 });
     }
 
+    // 7. WALMART_MIC (v2.3): Isolated Speech/Music vocals + clean BG (>=50%) + clean/minimal video + heavy vocal gain/crush
+    if (
+      (vocalMode === "speech" || vocalMode === "music") &&
+      bgMix >= 0.5 &&
+      videoChaos < 0.22 &&
+      (gainPosPct >= 35 || crushPct >= 40 || (gainPosPct >= 22 && crushPct >= 20))
+    ) {
+      reactions.push({ id: "WALMART_MIC", mult: 1.45 });
+      if (gainPosPct >= 22) synergySet.add("gain");
+      if (crushPct >= 20) synergySet.add("crush");
+    }
+
     let synergyMult = 1.0;
     for (let i = 0; i < reactions.length; i++) {
       synergyMult *= reactions[i].mult;
@@ -491,7 +535,9 @@
       reactions: reactions.map((r) => r.id),
       synergyParams: isCharred ? [] : Array.from(synergySet),
       conflictParams: Array.from(conflictSet),
-      buffCount
+      buffCount,
+      vocalMode,
+      bgMix
     };
   }
 
@@ -549,8 +595,9 @@
   }
 
   function encodeCrusty3(inputState) {
-    const { audio: a, video: v, isPureAudio } = resolveEffectiveState(inputState);
-    const audioDirty = isAnySchemaDirty(AUDIO_SCHEMA, a);
+    const { audio: a, video: v, isPureAudio, vocalMode, bgMix } = resolveEffectiveState(inputState);
+    const hasVocalIso = vocalMode === "speech" || vocalMode === "music";
+    const audioDirty = isAnySchemaDirty(AUDIO_SCHEMA, a) || hasVocalIso;
     const videoDirty = !isPureAudio && isAnySchemaDirty(VIDEO_SCHEMA, v);
 
     let typeBits = 1; // 01 = Audio 'A'
@@ -564,7 +611,8 @@
     }
 
     const bits = [];
-    pushBits(bits, 0, 2); // 2-bit version 00 = CRUSTY3
+    // Version 00 = standard v2.2 FULL MIX (bit-identical length!); 01 = v2.3 sparse vocal trailer present
+    pushBits(bits, hasVocalIso ? 1 : 0, 2);
     pushBits(bits, typeBits, 2);
 
     const activeItems = [];
@@ -606,6 +654,16 @@
         bits.push(val ? 1 : 0);
       } else {
         pushBits(bits, quantize6(val, sp.min, sp.max), 6);
+      }
+    }
+
+    // Sparse optional v2.3 vocal_mode & bg_mix trailer — ONLY emitted when vocal_mode != "full"
+    if (hasVocalIso) {
+      bits.push(vocalMode === "music" ? 1 : 0);
+      const hasCustomBg = Math.abs(bgMix - 1.0) >= 0.01;
+      bits.push(hasCustomBg ? 1 : 0);
+      if (hasCustomBg) {
+        pushBits(bits, quantize6(bgMix, 0.0, 1.0), 6);
       }
     }
 
@@ -673,7 +731,7 @@
 
     const cur = { pos: 0 };
     const ver = readBits(bits, cur, 2);
-    if (ver !== 0) {
+    if (ver !== 0 && ver !== 1) {
       throw new Error(`Unsupported CRUSTY version bits: ${ver}`);
     }
 
@@ -726,6 +784,20 @@
       }
     }
 
+    let vocalMode = "full";
+    let bgMix = 1.0;
+    if (ver === 1) {
+      if (typeChar === "V") {
+        throw new Error("Invalid CRUSTY3 vocal trailer on V-only token");
+      }
+      vocalMode = readBits(bits, cur, 1) === 1 ? "music" : "speech";
+      const hasCustomBg = readBits(bits, cur, 1) === 1;
+      if (hasCustomBg) {
+        const qBg = readBits(bits, cur, 6);
+        bgMix = Math.round((clamp(qBg, 0, 63) / 63) * 100) / 100;
+      }
+    }
+
     const dataEndPos = cur.pos;
     const gotCrc = readBits(bits, cur, 6);
     const totalExactBits = cur.pos;
@@ -764,7 +836,11 @@
       shortCode: canonicalCode,
       audioLab,
       reverseAudio,
-      videoParams: videoOut
+      videoParams: videoOut,
+      vocalMode,
+      vocal_mode: vocalMode,
+      bgMix,
+      bg_mix: bgMix
     };
   }
 
@@ -801,9 +877,14 @@
   }
 
   function summarizeActiveParams(inputState, maxItems) {
-    const { audio: a, video: v, isPureAudio } = resolveEffectiveState(inputState);
+    const { audio: a, video: v, isPureAudio, vocalMode, bgMix } = resolveEffectiveState(inputState);
     const limit = maxItems || 4;
     const tags = [];
+
+    if (vocalMode === "speech" || vocalMode === "music") {
+      const bgTag = bgMix < 0.99 ? ` (BG ${Math.round(bgMix * 100)}%)` : "";
+      tags.push(`TARGET:${vocalMode.toUpperCase()}${bgTag}`);
+    }
 
     if (Math.abs(a.gain) >= 1) tags.push(`GAIN ${a.gain > 0 ? "+" : ""}${Math.round(a.gain)}dB`);
     if (Math.abs(a.bass) >= 1) tags.push(`BASS ${a.bass > 0 ? "+" : ""}${Math.round(a.bass)}dB`);
@@ -1306,7 +1387,7 @@
       ctx.fillStyle = "#D5B166";
       ctx.textAlign = "center";
       ctx.font = "700 24px Consolas, 'Segoe UI', monospace";
-      ctx.fillText("CRUSTY LAB v2.2  •  COLLECTIBLE EXPORT SYSTEM", W / 2, py + 154);
+      ctx.fillText("CRUSTY LAB v2.3  •  COLLECTIBLE EXPORT SYSTEM", W / 2, py + 154);
 
       ctx.strokeStyle = "rgba(218, 180, 104, 0.42)";
       ctx.lineWidth = 2;
@@ -1418,7 +1499,7 @@
       ctx.fillStyle = "#1A1C20";
       ctx.textAlign = "left";
       ctx.font = "800 22px Consolas, 'Segoe UI', monospace";
-      ctx.fillText("CRUSTY LAB v2.2 // COLLECTIBLE EXPORT // SPECIMEN TAG", px + 46, py + 188);
+      ctx.fillText("CRUSTY LAB v2.3 // COLLECTIBLE EXPORT // SPECIMEN TAG", px + 46, py + 188);
 
       // Bold Dark Charcoal Level Band
       ctx.fillStyle = "#1F2126";
@@ -1630,7 +1711,7 @@
     ctx.fillStyle = "#3A3D44";
     ctx.font = "700 22px Consolas, monospace";
     ctx.fillText(`PATCH TYPE: ${patchType}`, lx, dots3Y + 44);
-    ctx.fillText(`DEVICE: CL-V2.2  //  COMBO: x${alch.buffCount || 1}  //  ${dateStr}`, lx, dots3Y + 78);
+    ctx.fillText(`DEVICE: CL-V2.3  //  COMBO: x${alch.buffCount || 1}  //  ${dateStr}`, lx, dots3Y + 78);
 
     // Thermal Monochrome Pixel QR Matrix
     drawQrMatrix(ctx, qr, (W - 420) / 2, dots3Y + 116, 420, "#222428", null);

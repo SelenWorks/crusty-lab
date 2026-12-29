@@ -1666,6 +1666,143 @@ def build_audio_chain_for_job(
     return af_parts
 
 
+# ==============================================================================
+# v2.3 Selective Vocal Isolation Helpers (Pro Lab SPEECH / MUSIC Target Modes)
+# ==============================================================================
+
+SUPPORTED_VOCAL_MODES = ("full", "speech", "music")
+VOCAL_PRE_CRUST_GATE = "agate=threshold=-42dB:ratio=4:attack=5:release=80"
+VOCAL_REMIX_TAIL = "amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.98:attack=1:release=25"
+
+_VOCAL_SEP_LOCK = threading.Lock()
+_VOCAL_SEP_INSTANCE: Optional[Any] = None
+
+
+def get_vocal_separator() -> Any:
+    """Return shared lazy-initialized `VocalSeparator` singleton."""
+    global _VOCAL_SEP_INSTANCE
+    with _VOCAL_SEP_LOCK:
+        if _VOCAL_SEP_INSTANCE is None:
+            from vocal_separator import VocalSeparator
+            _VOCAL_SEP_INSTANCE = VocalSeparator()
+        return _VOCAL_SEP_INSTANCE
+
+
+def normalize_vocal_mode(raw_mode: Any) -> str:
+    s = str(raw_mode or "full").strip().lower()
+    return s if s in ("speech", "music") else "full"
+
+
+def normalize_bg_mix(raw_mix: Any) -> float:
+    if raw_mix is None:
+        return 1.0
+    try:
+        v = float(raw_mix)
+    except (TypeError, ValueError):
+        return 1.0
+    if not math.isfinite(v):
+        return 1.0
+    return round(clamp(v, 0.0, 1.0), 4)
+
+
+def resolve_job_vocal_config(
+    job_cfg: Optional[dict[str, Any]],
+    vocal_mode: Optional[str] = None,
+    bg_mix: Optional[float] = None,
+) -> tuple[str, float]:
+    cfg = job_cfg or {}
+    eff_mode_raw = vocal_mode if vocal_mode is not None else cfg.get("vocal_mode", "full")
+    eff_mix_raw = bg_mix if bg_mix is not None else cfg.get("bg_mix", 1.0)
+    return normalize_vocal_mode(eff_mode_raw), normalize_bg_mix(eff_mix_raw)
+
+
+def _ensure_vocal_stems_for_job(
+    input_path: str,
+    vocal_mode: str,
+    ffmpeg_bin: str,
+    abort_check: Optional[Callable[[], bool]] = None,
+    progress_cb: Optional[Callable[[int], None]] = None,
+) -> tuple[str, str]:
+    """Fetch cached `(vocals.wav, bg.wav)` or run `VocalSeparator.separate()` with cooperative abort."""
+    sep = get_vocal_separator()
+    cancel_ev = threading.Event()
+    done_ev = threading.Event()
+
+    if abort_check is not None:
+        if abort_check():
+            cancel_ev.set()
+
+        def _abort_watcher() -> None:
+            while not done_ev.wait(0.05):
+                if abort_check():
+                    cancel_ev.set()
+                    break
+
+        threading.Thread(target=_abort_watcher, daemon=True).start()
+
+    try:
+        return sep.separate(
+            input_path=input_path,
+            mode=vocal_mode,
+            ffmpeg_path=ffmpeg_bin,
+            progress_cb=progress_cb,
+            cancel_event=cancel_ev,
+        )
+    finally:
+        done_ev.set()
+
+
+def build_vocal_remix_filter_complex(
+    voc_in_idx: int,
+    bg_in_idx: int,
+    job_cfg: dict[str, Any],
+    bg_mix: float,
+    effective_speed: float,
+    include_reverse: bool = True,
+    pad_reverb_tail: bool = False,
+    out_label: str = "aout",
+) -> str:
+    """
+    Build selective vocal crust FFmpeg `-filter_complex` audio subgraph:
+    1. `[voc_in]` -> `AUDIO_STEREO_NORM` -> `agate` (-42dB gentle pre-crust noise gate) -> existing Audio Lab / Preset filters -> `[vcrust]`
+    2. `[bg_in]`  -> `AUDIO_STEREO_NORM` -> `volume={bg_mix}` (+ `atempo` / `areverse` time-sync when active) -> `[bgclean]`
+    3. `[vcrust][bgclean]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.98:attack=1:release=25[out_label]`
+    """
+    raw_af = build_audio_chain_for_job(
+        job_cfg=job_cfg,
+        effective_speed=effective_speed,
+        include_reverse=include_reverse,
+        pad_reverb_tail=pad_reverb_tail,
+    )
+    stripped_af: list[str] = []
+    prefix_token = f"{AUDIO_STEREO_NORM},"
+    for part in raw_af:
+        if part == AUDIO_STEREO_NORM:
+            continue
+        if part.startswith(prefix_token):
+            rest = part[len(prefix_token) :].strip(",")
+            if rest:
+                stripped_af.append(rest)
+        else:
+            stripped_af.append(part)
+
+    voc_chain = [AUDIO_STEREO_NORM, VOCAL_PRE_CRUST_GATE] + stripped_af
+
+    bg_chain = [AUDIO_STEREO_NORM, f"volume={normalize_bg_mix(bg_mix):.4f}"]
+    if pad_reverb_tail and any("apad=" in seg for seg in stripped_af):
+        bg_chain.append("apad=pad_dur=1.4")
+    if abs(effective_speed - 1.0) > 0.005:
+        bg_chain.extend(_build_atempo_chain(effective_speed))
+    if include_reverse and bool(job_cfg.get("reverse_audio")):
+        bg_chain.append("areverse")
+
+    return (
+        f"[{voc_in_idx}:a]{','.join(voc_chain)}[vcrust];"
+        f"[{bg_in_idx}:a]{','.join(bg_chain)}[bgclean];"
+        f"[vcrust][bgclean]{VOCAL_REMIX_TAIL}[{out_label}]"
+    )
+
+
 def sanitize_video_params(
     raw: Optional[dict[str, Any]],
     fallback_raw: Optional[dict[str, Any]] = None,
@@ -1991,13 +2128,20 @@ def build_v2_ffmpeg_plan(
     media_info: dict[str, Any],
     job_cfg: dict[str, Any],
     temp_out_path: str,
+    vocal_mode: Optional[str] = None,
+    bg_mix: Optional[float] = None,
+    vocal_stems: Optional[tuple[str, str]] = None,
 ) -> dict[str, Any]:
     """
-    Assemble v2.1 single-pass (or >30s 3-stage segmented reverse) FFmpeg execution plan:
+    Assemble v2.1/v2.3 single-pass (or >30s 3-stage segmented reverse) FFmpeg execution plan:
     - Computes unified `effective_speed` BEFORE building audio & video filter chains (Step 3.0)
     - Applies all 9 cliff-edge guardrails across video & audio pipelines (Step 3.1 & 3.2)
     - Routes >30s video reverse automatically into the 3-stage seamless segmented pipeline (Step 3.3)
+    - When `vocal_mode == "full"`, takes the exact existing v2.2 FFmpeg path unchanged.
     """
+    eff_vocal_mode, eff_bg_mix = resolve_job_vocal_config(job_cfg, vocal_mode=vocal_mode, bg_mix=bg_mix)
+    use_vocal_isolation = eff_vocal_mode in ("speech", "music")
+
     is_audio_input = media_info["kind"] == "audio" or not bool(media_info.get("has_video", False))
     has_video = not is_audio_input
     has_audio = bool(media_info.get("has_audio", True))
@@ -2060,7 +2204,11 @@ def build_v2_ffmpeg_plan(
             include_bitrate_starve=(not use_segmented_reverse),
         )
 
-    has_any_audio_effect = len(af_parts) > 0 or (use_segmented_reverse and want_reverse_audio)
+    has_any_audio_effect = (
+        len(af_parts) > 0
+        or (use_segmented_reverse and want_reverse_audio)
+        or (has_audio and use_vocal_isolation)
+    )
     has_any_video_effect = has_video and (
         has_video_degradation
         or want_reverse_video
@@ -2081,6 +2229,255 @@ def build_v2_ffmpeg_plan(
             "ok": False,
             "reason": "no_effect_selected",
             "error": "No audio or video effect selected.",
+        }
+
+    # ---- v2.3 Selective Vocal Crust Branch (ONLY when `vocal_mode in ("speech", "music")` & `has_audio`) ----
+    if use_vocal_isolation and has_audio and vocal_stems is not None:
+        voc_wav, bg_wav = vocal_stems
+
+        if use_segmented_reverse:
+            _, final_vbv_hints = build_video_ruin_filters(
+                video_mode="shredder",
+                quick_raw=None,
+                shred_raw=v_params,
+                eff_w=disp_w,
+                eff_h=disp_h,
+                src_fps=src_fps,
+                single_frame=False,
+                duration=duration,
+                is_hdr=is_hdr,
+                effective_speed=effective_speed,
+                include_reverse=False,
+                max_dim=1920,
+                include_bitrate_starve=True,
+            )
+            fps_drop_on = float(v_params.get("fps_drop", 0.0)) > 0.5
+            target_fps = _resolve_cfr_target_fps(
+                src_fps=src_fps,
+                fps_eff=float(final_vbv_hints.get("fps_eff") or src_fps),
+                fps_drop_active=fps_drop_on,
+            )
+            if not vf_parts:
+                vf_parts = [
+                    "scale='min(1920,iw)':'min(1920,ih)':force_original_aspect_ratio=decrease",
+                    "scale='min(1920,max(64,trunc(iw/2)*2))':'max(64,trunc(min(ih,1920)/2)*2)',setsar=1,format=yuv420p",
+                ]
+            stage1_audio_fc = build_vocal_remix_filter_complex(
+                voc_in_idx=1,
+                bg_in_idx=2,
+                job_cfg=job_cfg,
+                bg_mix=eff_bg_mix,
+                effective_speed=effective_speed,
+                include_reverse=False,
+                pad_reverb_tail=False,
+                out_label="aout",
+            )
+            return {
+                "ok": True,
+                "segmented_reverse": True,
+                "vocal_stems": (voc_wav, bg_wav),
+                "stage1_audio_fc": stage1_audio_fc,
+                "stage1_vf": ",".join(vf_parts),
+                "stage1_af": stage1_audio_fc,
+                "target_fps": target_fps,
+                "has_audio": True,
+                "reverse_audio": want_reverse_audio,
+                "final_vbv_hints": final_vbv_hints,
+                "effective_speed": effective_speed,
+                "expected_duration": expected_duration,
+                "video_codec": "libx264",
+                "merged_vf": ",".join(vf_parts) + ",reverse",
+                "merged_af": stage1_audio_fc,
+            }
+
+        if is_audio_input:
+            audio_fc = build_vocal_remix_filter_complex(
+                voc_in_idx=0,
+                bg_in_idx=1,
+                job_cfg=job_cfg,
+                bg_mix=eff_bg_mix,
+                effective_speed=effective_speed,
+                include_reverse=want_reverse_audio,
+                pad_reverb_tail=False,
+                out_label="aout",
+            )
+            cmd_a = [
+                ffmpeg_bin,
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-nostats",
+                "-progress",
+                "pipe:1",
+                "-stats_period",
+                "0.15",
+                "-y",
+                "-i",
+                voc_wav,
+                "-i",
+                bg_wav,
+                "-vn",
+                "-filter_complex",
+                audio_fc,
+                "-map",
+                "[aout]",
+                "-c:a",
+                "libmp3lame",
+                "-q:a",
+                "2",
+                temp_out_path,
+            ]
+            return {
+                "ok": True,
+                "segmented_reverse": False,
+                "cmd": cmd_a,
+                "effective_speed": effective_speed,
+                "expected_duration": expected_duration,
+                "video_codec": "none",
+                "merged_vf": None,
+                "merged_af": audio_fc,
+            }
+
+        audio_fc = build_vocal_remix_filter_complex(
+            voc_in_idx=1,
+            bg_in_idx=2,
+            job_cfg=job_cfg,
+            bg_mix=eff_bg_mix,
+            effective_speed=effective_speed,
+            include_reverse=want_reverse_audio,
+            pad_reverb_tail=False,
+            out_label="aout",
+        )
+        is_mp4_in = media_info["ext"] == ".mp4"
+        needs_video_encode = (not is_mp4_in) or has_any_video_effect
+
+        if not needs_video_encode:
+            cmd_copy = [
+                ffmpeg_bin,
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-nostats",
+                "-progress",
+                "pipe:1",
+                "-stats_period",
+                "0.15",
+                "-y",
+                "-i",
+                media_info["path"],
+                "-i",
+                voc_wav,
+                "-i",
+                bg_wav,
+                "-filter_complex",
+                audio_fc,
+                "-map",
+                "0:v:0",
+                "-map",
+                "[aout]",
+                "-c:v",
+                "copy",
+                "-c:a",
+                "aac",
+                "-b:a",
+                "192k",
+                "-ar",
+                "48000",
+                "-ac",
+                "2",
+                "-movflags",
+                "+faststart",
+                temp_out_path,
+            ]
+            return {
+                "ok": True,
+                "segmented_reverse": False,
+                "cmd": cmd_copy,
+                "effective_speed": effective_speed,
+                "expected_duration": expected_duration,
+                "video_codec": "copy",
+                "merged_vf": None,
+                "merged_af": audio_fc,
+            }
+
+        if not vf_parts:
+            vf_parts = [
+                "scale='min(1920,iw)':'min(1920,ih)':force_original_aspect_ratio=decrease",
+                "scale='min(1920,max(64,trunc(iw/2)*2))':'max(64,trunc(min(ih,1920)/2)*2)',setsar=1,format=yuv420p",
+            ]
+        merged_vf_iso = ",".join(vf_parts)
+        cfr_fps_iso = _resolve_cfr_target_fps(
+            src_fps=src_fps,
+            fps_eff=float(enc_hints.get("fps_eff") or src_fps),
+            fps_drop_active=(float(v_params.get("fps_drop", 0.0)) > 0.5),
+        )
+        full_fc = f"[0:v:0]{merged_vf_iso}[vout];{audio_fc}"
+        cmd_enc = [
+            ffmpeg_bin,
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-nostats",
+            "-progress",
+            "pipe:1",
+            "-stats_period",
+            "0.15",
+            "-y",
+            "-i",
+            media_info["path"],
+            "-i",
+            voc_wav,
+            "-i",
+            bg_wav,
+            "-filter_complex",
+            full_fc,
+            "-map",
+            "[vout]",
+            "-map",
+            "[aout]",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            "-fps_mode",
+            "cfr",
+            "-r",
+            str(cfr_fps_iso),
+            "-metadata:s:v:0",
+            "rotate=",
+        ]
+        if enc_hints.get("bv_kbps") is not None:
+            kbps_iso = int(enc_hints["bv_kbps"])
+            cmd_enc.extend([
+                "-b:v",
+                f"{kbps_iso}k",
+                "-maxrate",
+                f"{int(kbps_iso * 1.2)}k",
+                "-bufsize",
+                f"{int(kbps_iso * 2)}k",
+            ])
+        cmd_enc.extend([
+            "-c:a",
+            "aac",
+            "-b:a",
+            "192k",
+            "-ar",
+            "48000",
+            "-ac",
+            "2",
+            "-movflags",
+            "+faststart",
+            temp_out_path,
+        ])
+        return {
+            "ok": True,
+            "segmented_reverse": False,
+            "cmd": cmd_enc,
+            "effective_speed": effective_speed,
+            "expected_duration": expected_duration,
+            "video_codec": "libx264",
+            "merged_vf": merged_vf_iso,
+            "merged_af": audio_fc,
         }
 
     # ---- Case S: >30s Video Seamless Segmented Reverse Plan (Step 3.3) ----
@@ -2314,12 +2711,15 @@ def render_audio_preview_3s(
     media_info: Optional[dict[str, Any]],
     job_cfg: dict[str, Any],
     abort_check: Optional[Callable[[], bool]] = None,
+    vocal_mode: Optional[str] = None,
+    bg_mix: Optional[float] = None,
 ) -> dict[str, Any]:
     """
     Step 4.2 Audio 3s WAV Preview:
     - Managed by `PROC_MANAGER` with 15s hard timeout & `err_<uuid>.log`
     - Unique filename `preview_audio_<uuid>.wav` (never overwrites locked handle)
     - `-ss` strictly before `-i`; forces `-ss 0` when `duration <= 3.5s` while keeping `-t 3.0` + reverb tail pad
+    - v2.3: When `vocal_mode in ("speech", "music")`, slices the 3s window directly from cached `vocals.wav` + `bg.wav`.
     """
     bins = find_binaries()
     ffmpeg = bins["ffmpeg"]
@@ -2336,30 +2736,92 @@ def render_audio_preview_3s(
     dur = float(media_info.get("duration") or 3.0) if has_real_audio else 3.0
     src_fps = float(media_info.get("fps") or 30.0) if has_real_audio else 30.0
 
+    eff_vocal_mode, eff_bg_mix = resolve_job_vocal_config(job_cfg, vocal_mode=vocal_mode, bg_mix=bg_mix)
     req_spd = resolve_job_requested_speed(job_cfg, has_audio=True)
     eff_spd = compute_effective_speed(req_spd, dur, src_fps=src_fps)
-    af_parts = build_audio_chain_for_job(
-        job_cfg=job_cfg,
-        effective_speed=eff_spd,
-        include_reverse=bool(job_cfg.get("reverse_audio")),
-        pad_reverb_tail=(has_real_audio and dur <= 3.5),
-    )
+    want_rev = bool(job_cfg.get("reverse_audio"))
+    pad_tail = bool(has_real_audio and dur <= 3.5)
 
-    cmd: list[str] = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y"]
-    if has_real_audio:
+    if has_real_audio and eff_vocal_mode in ("speech", "music"):
+        try:
+            voc_wav, bg_wav = _ensure_vocal_stems_for_job(
+                input_path=media_info["path"],
+                vocal_mode=eff_vocal_mode,
+                ffmpeg_bin=ffmpeg,
+                abort_check=abort_check,
+            )
+        except Exception as exc:
+            if abort_check and abort_check():
+                return {"ok": False, "cancelled": True}
+            return {"ok": False, "error": str(exc)}
+
         start_sec = 0.0 if dur <= 3.5 else max(0.0, round(dur * 0.5 - 1.5, 2))
-        cmd.extend(["-ss", str(start_sec), "-i", media_info["path"], "-vn"])
-    else:
-        synth = (
-            "0.30*sin(2*PI*t*(196+98*mod(floor(t*4),3)))"
-            "+0.22*sin(2*PI*t*392)"
-            "+0.18*sin(2*PI*t*98)*exp(-3*mod(t,0.5))"
+        slice_win = f"{max(3.5, round(3.2 * max(1.0, eff_spd), 2))}"
+        audio_fc = build_vocal_remix_filter_complex(
+            voc_in_idx=0,
+            bg_in_idx=1,
+            job_cfg=job_cfg,
+            bg_mix=eff_bg_mix,
+            effective_speed=eff_spd,
+            include_reverse=want_rev,
+            pad_reverb_tail=pad_tail,
+            out_label="aout",
         )
-        cmd.extend(["-f", "lavfi", "-i", f"aevalsrc='{synth}':s=48000:d=3.0"])
+        cmd = [
+            ffmpeg,
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            "-ss",
+            str(start_sec),
+            "-t",
+            slice_win,
+            "-i",
+            voc_wav,
+            "-ss",
+            str(start_sec),
+            "-t",
+            slice_win,
+            "-i",
+            bg_wav,
+            "-filter_complex",
+            audio_fc,
+            "-map",
+            "[aout]",
+            "-t",
+            "3.0",
+            "-ar",
+            "44100",
+            "-ac",
+            "2",
+            "-c:a",
+            "pcm_s16le",
+            wav_path,
+        ]
+    else:
+        af_parts = build_audio_chain_for_job(
+            job_cfg=job_cfg,
+            effective_speed=eff_spd,
+            include_reverse=want_rev,
+            pad_reverb_tail=pad_tail,
+        )
 
-    if af_parts:
-        cmd.extend(["-af", ",".join(af_parts)])
-    cmd.extend(["-t", "3.0", "-ar", "44100", "-ac", "2", "-c:a", "pcm_s16le", wav_path])
+        cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y"]
+        if has_real_audio:
+            start_sec = 0.0 if dur <= 3.5 else max(0.0, round(dur * 0.5 - 1.5, 2))
+            cmd.extend(["-ss", str(start_sec), "-i", media_info["path"], "-vn"])
+        else:
+            synth = (
+                "0.30*sin(2*PI*t*(196+98*mod(floor(t*4),3)))"
+                "+0.22*sin(2*PI*t*392)"
+                "+0.18*sin(2*PI*t*98)*exp(-3*mod(t,0.5))"
+            )
+            cmd.extend(["-f", "lavfi", "-i", f"aevalsrc='{synth}':s=48000:d=3.0"])
+
+        if af_parts:
+            cmd.extend(["-af", ",".join(af_parts)])
+        cmd.extend(["-t", "3.0", "-ar", "44100", "-ac", "2", "-c:a", "pcm_s16le", wav_path])
 
     run_res = PROC_MANAGER.run_logged(
         cmd=cmd,
@@ -2659,6 +3121,8 @@ class PreviewController:
         job_cfg: dict[str, Any],
         include_audio: bool = False,
         abort_check: Optional[Callable[[], bool]] = None,
+        vocal_mode: Optional[str] = None,
+        bg_mix: Optional[float] = None,
     ) -> dict[str, Any]:
         self.cancel_and_cleanup()
 
@@ -2744,6 +3208,9 @@ class PreviewController:
 
         v_params = resolve_job_video_params(job_cfg)
         emit_audio = bool(include_audio and (has_aud or not has_vid))
+        eff_vocal_mode, eff_bg_mix = resolve_job_vocal_config(job_cfg, vocal_mode=vocal_mode, bg_mix=bg_mix)
+        use_vocal_iso = bool(emit_audio and has_aud and eff_vocal_mode in ("speech", "music"))
+
         req_spd = resolve_job_requested_speed(job_cfg, has_audio=emit_audio) if include_audio else 1.0
         eff_spd = compute_effective_speed(
             requested_speed=req_spd,
@@ -2753,7 +3220,7 @@ class PreviewController:
         )
 
         af_parts: list[str] = []
-        if emit_audio:
+        if emit_audio and not use_vocal_iso:
             af_parts = build_audio_chain_for_job(
                 job_cfg=job_cfg,
                 effective_speed=eff_spd,
@@ -2783,41 +3250,91 @@ class PreviewController:
             ]
         merged_vf = ",".join(vf_parts)
 
-        cmd: list[str] = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y"]
-        if has_vid:
-            cmd.extend(["-ss", str(start_sec), "-i", media_info["path"]])
-        else:
-            cmd.extend(["-f", "lavfi", "-i", f"testsrc2=duration=3:size={pw}x{ph}:rate=24"])
-            if emit_audio:
-                synth = (
-                    "0.30*sin(2*PI*t*(196+98*mod(floor(t*4),3)))"
-                    "+0.22*sin(2*PI*t*392)"
+        if use_vocal_iso:
+            try:
+                voc_wav, bg_wav = _ensure_vocal_stems_for_job(
+                    input_path=media_info["path"],
+                    vocal_mode=eff_vocal_mode,
+                    ffmpeg_bin=ffmpeg,
+                    abort_check=_should_abort,
                 )
-                cmd.extend(["-f", "lavfi", "-i", f"aevalsrc='{synth}':s=48000:d=3.0"])
+            except Exception as exc:
+                self.cancel_and_cleanup()
+                if _should_abort():
+                    return {"ok": False, "cancelled": True}
+                return {"ok": False, "error": str(exc)}
 
-        cmd.extend([
-            "-t", "3.0",
-            "-vf", merged_vf,
-            "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
-            "-fps_mode", "cfr",
-            "-metadata:s:v:0", "rotate=",
-        ])
-        if enc_hints.get("bv_kbps") is not None:
-            kbps = int(enc_hints["bv_kbps"])
+            slice_win = f"{max(3.5, round(3.2 * max(1.0, eff_spd), 2))}"
+            audio_fc = build_vocal_remix_filter_complex(
+                voc_in_idx=1,
+                bg_in_idx=2,
+                job_cfg=job_cfg,
+                bg_mix=eff_bg_mix,
+                effective_speed=eff_spd,
+                include_reverse=bool(job_cfg.get("reverse_audio")),
+                pad_reverb_tail=(has_aud and dur <= 3.5),
+                out_label="aout",
+            )
+            cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y"]
+            if has_vid:
+                cmd.extend(["-ss", str(start_sec), "-t", slice_win, "-i", media_info["path"]])
+            else:
+                cmd.extend(["-f", "lavfi", "-i", f"testsrc2=duration=3:size={pw}x{ph}:rate=24"])
             cmd.extend([
-                "-b:v", f"{kbps}k",
-                "-maxrate", f"{int(kbps * 1.2)}k",
-                "-bufsize", f"{int(kbps * 2)}k",
+                "-ss", str(start_sec), "-t", slice_win, "-i", voc_wav,
+                "-ss", str(start_sec), "-t", slice_win, "-i", bg_wav,
+                "-filter_complex", f"[0:v]{merged_vf}[vout];{audio_fc}",
+                "-map", "[vout]",
+                "-map", "[aout]",
+                "-t", "3.0",
+                "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+                "-fps_mode", "cfr",
+                "-metadata:s:v:0", "rotate=",
             ])
-
-        if emit_audio:
-            if af_parts:
-                cmd.extend(["-af", ",".join(af_parts)])
-            cmd.extend(["-c:a", "aac", "-b:a", "128k"])
+            if enc_hints.get("bv_kbps") is not None:
+                kbps = int(enc_hints["bv_kbps"])
+                cmd.extend([
+                    "-b:v", f"{kbps}k",
+                    "-maxrate", f"{int(kbps * 1.2)}k",
+                    "-bufsize", f"{int(kbps * 2)}k",
+                ])
+            cmd.extend(["-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", out_path])
         else:
-            cmd.append("-an")
+            cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y"]
+            if has_vid:
+                cmd.extend(["-ss", str(start_sec), "-i", media_info["path"]])
+            else:
+                cmd.extend(["-f", "lavfi", "-i", f"testsrc2=duration=3:size={pw}x{ph}:rate=24"])
+                if emit_audio:
+                    synth = (
+                        "0.30*sin(2*PI*t*(196+98*mod(floor(t*4),3)))"
+                        "+0.22*sin(2*PI*t*392)"
+                    )
+                    cmd.extend(["-f", "lavfi", "-i", f"aevalsrc='{synth}':s=48000:d=3.0"])
 
-        cmd.extend(["-movflags", "+faststart", out_path])
+            cmd.extend([
+                "-t", "3.0",
+                "-vf", merged_vf,
+                "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+                "-fps_mode", "cfr",
+                "-metadata:s:v:0", "rotate=",
+            ])
+            if enc_hints.get("bv_kbps") is not None:
+                kbps = int(enc_hints["bv_kbps"])
+                cmd.extend([
+                    "-b:v", f"{kbps}k",
+                    "-maxrate", f"{int(kbps * 1.2)}k",
+                    "-bufsize", f"{int(kbps * 2)}k",
+                ])
+
+            if emit_audio:
+                if af_parts:
+                    cmd.extend(["-af", ",".join(af_parts)])
+                cmd.extend(["-c:a", "aac", "-b:a", "128k"])
+            else:
+                cmd.append("-an")
+
+            cmd.extend(["-movflags", "+faststart", out_path])
 
         r_main = PROC_MANAGER.run_logged(
             cmd=cmd,
@@ -2932,45 +3449,99 @@ class RenderController:
         # ---- Stage 1 (5% -> 20%): Non-reverse filters + 12s .mov CFR segmentation (48kHz stereo PCM audio) ----
         seg_pattern = os.path.join(seg_dir, "seg_%04d.mov")
         stage1_vf_cfr = f"{plan['stage1_vf']},fps={target_fps}"
-        cmd_s1: list[str] = [
-            ffmpeg,
-            "-hide_banner",
-            "-loglevel",
-            "error",
-            "-nostats",
-            "-progress",
-            "pipe:1",
-            "-stats_period",
-            "0.15",
-            "-y",
-            "-i",
-            media_info["path"],
-            "-vf",
-            stage1_vf_cfr,
-            "-c:v",
-            "libx264",
-            "-preset",
-            "ultrafast",
-            "-crf",
-            "18",
-            "-pix_fmt",
-            "yuv420p",
-            "-fps_mode",
-            "cfr",
-            "-r",
-            str(target_fps),
-            "-video_track_timescale",
-            str(timescale),
-            "-force_key_frames",
-            "expr:gte(t,n_forced*12)",
-            "-metadata:s:v:0",
-            "rotate=",
-        ]
-        if has_audio:
-            s1_af = plan.get("stage1_af") or AUDIO_STEREO_NORM
-            cmd_s1.extend(["-af", s1_af, "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2"])
+        stage1_stems = plan.get("vocal_stems")
+        stage1_audio_fc = plan.get("stage1_audio_fc")
+
+        if stage1_stems and stage1_audio_fc:
+            voc_s1, bg_s1 = stage1_stems
+            cmd_s1 = [
+                ffmpeg,
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-nostats",
+                "-progress",
+                "pipe:1",
+                "-stats_period",
+                "0.15",
+                "-y",
+                "-i",
+                media_info["path"],
+                "-i",
+                voc_s1,
+                "-i",
+                bg_s1,
+                "-filter_complex",
+                f"[0:v:0]{stage1_vf_cfr}[vout];{stage1_audio_fc}",
+                "-map",
+                "[vout]",
+                "-map",
+                "[aout]",
+                "-c:v",
+                "libx264",
+                "-preset",
+                "ultrafast",
+                "-crf",
+                "18",
+                "-pix_fmt",
+                "yuv420p",
+                "-fps_mode",
+                "cfr",
+                "-r",
+                str(target_fps),
+                "-video_track_timescale",
+                str(timescale),
+                "-force_key_frames",
+                "expr:gte(t,n_forced*12)",
+                "-metadata:s:v:0",
+                "rotate=",
+                "-c:a",
+                "pcm_s16le",
+                "-ar",
+                "48000",
+                "-ac",
+                "2",
+            ]
         else:
-            cmd_s1.append("-an")
+            cmd_s1 = [
+                ffmpeg,
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-nostats",
+                "-progress",
+                "pipe:1",
+                "-stats_period",
+                "0.15",
+                "-y",
+                "-i",
+                media_info["path"],
+                "-vf",
+                stage1_vf_cfr,
+                "-c:v",
+                "libx264",
+                "-preset",
+                "ultrafast",
+                "-crf",
+                "18",
+                "-pix_fmt",
+                "yuv420p",
+                "-fps_mode",
+                "cfr",
+                "-r",
+                str(target_fps),
+                "-video_track_timescale",
+                str(timescale),
+                "-force_key_frames",
+                "expr:gte(t,n_forced*12)",
+                "-metadata:s:v:0",
+                "rotate=",
+            ]
+            if has_audio:
+                s1_af = plan.get("stage1_af") or AUDIO_STEREO_NORM
+                cmd_s1.extend(["-af", s1_af, "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2"])
+            else:
+                cmd_s1.append("-an")
 
         cmd_s1.extend(["-f", "segment", "-segment_time", "12", "-reset_timestamps", "1", seg_pattern])
 
@@ -3217,6 +3788,8 @@ class RenderController:
         on_stage: Optional[Callable[[dict[str, Any]], None]] = None,
         force_readonly_test: bool = False,
         min_free_override_bytes: Optional[int] = None,
+        vocal_mode: Optional[str] = None,
+        bg_mix: Optional[float] = None,
     ) -> dict[str, Any]:
         bins = find_binaries()
         ffmpeg = bins["ffmpeg"]
@@ -3224,8 +3797,10 @@ class RenderController:
             return {"ok": False, "reason": "ffmpeg_missing", "error": "FFmpeg binary not found"}
 
         is_audio = media_info["kind"] == "audio" or not bool(media_info.get("has_video", False))
+        has_audio = bool(media_info.get("has_audio", True))
         duration = float(media_info.get("duration") or 0.0)
         is_long_rev = (not is_audio) and duration > 30.0 and bool(job_cfg.get("reverse_video"))
+        eff_vocal_mode, eff_bg_mix = resolve_job_vocal_config(job_cfg, vocal_mode=vocal_mode, bg_mix=bg_mix)
 
         # Step 1.4: Same-drive hidden temp workspace + read-only Desktop fallback + disk free-space guard
         ws = prepare_export_workspace(
@@ -3243,16 +3818,65 @@ class RenderController:
         temp_out = ws["temp_out_path"]
         temp_seg_dir = ws["temp_seg_dir"]
 
-        plan = build_v2_ffmpeg_plan(ffmpeg, media_info, job_cfg, temp_out)
-        if not plan.get("ok"):
-            return plan
-
         with self._lock:
             self._aborted = False
             self._active_cleanup_paths = [temp_out, temp_seg_dir]
 
         t0 = time.perf_counter()
         try:
+            vocal_stems: Optional[tuple[str, str]] = None
+            if eff_vocal_mode in ("speech", "music") and has_audio:
+                # Quick validation pre-pass before invoking ONNX if uncached
+                pre_plan = build_v2_ffmpeg_plan(
+                    ffmpeg,
+                    media_info,
+                    job_cfg,
+                    temp_out,
+                    vocal_mode=eff_vocal_mode,
+                    bg_mix=eff_bg_mix,
+                    vocal_stems=None,
+                )
+                if not pre_plan.get("ok"):
+                    return pre_plan
+
+                def _on_sep_pct(pct: int) -> None:
+                    if pct < 100 and on_stage:
+                        on_stage({"stage": "vocal_sep", "mode": eff_vocal_mode, "pct": pct})
+                    if on_progress and pct < 100:
+                        on_progress(max(1, min(14, int(round(1 + pct * 0.13)))))
+
+                try:
+                    vocal_stems = _ensure_vocal_stems_for_job(
+                        input_path=media_info["path"],
+                        vocal_mode=eff_vocal_mode,
+                        ffmpeg_bin=ffmpeg,
+                        abort_check=self.is_aborted,
+                        progress_cb=_on_sep_pct,
+                    )
+                except Exception as exc:
+                    if self.is_aborted():
+                        return {"ok": False, "aborted": True, "reason": "aborted"}
+                    return {
+                        "ok": False,
+                        "reason": "vocal_sep_error",
+                        "error": str(exc),
+                        "tech_log": f"VocalSeparator ({eff_vocal_mode}) failed:\n{exc}",
+                    }
+                if on_stage:
+                    on_stage({})
+
+            plan = build_v2_ffmpeg_plan(
+                ffmpeg,
+                media_info,
+                job_cfg,
+                temp_out,
+                vocal_mode=eff_vocal_mode,
+                bg_mix=eff_bg_mix,
+                vocal_stems=vocal_stems,
+            )
+            if not plan.get("ok"):
+                return plan
+
             if plan.get("segmented_reverse"):
                 return self._execute_segmented_reverse(
                     ffmpeg=ffmpeg,
