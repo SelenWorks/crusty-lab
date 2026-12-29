@@ -67,8 +67,9 @@ from user_store import (
 )
 
 NORMAL_WIDTH = 460
-EXPERT_WIDTH = 760
+EXPERT_WIDTH = 820
 WINDOW_HEIGHT = 700
+EXPERT_HEIGHT = 720
 GITHUB_REPO_URL = "https://github.com/crusty-lab/crusty-lab"
 
 
@@ -392,10 +393,11 @@ class CrustyV2Api:
 
     def set_window_expanded(self, expanded: bool) -> dict[str, Any]:
         """
-        Switch between Normal (460x700) and Pro (760x700) while strictly locking
+        Switch between Normal (460x700) and Pro (820x720) while strictly locking
         the top-left (X, Y) window anchor via SWP_NOMOVE so coordinates never jump!
         """
         target_w = EXPERT_WIDTH if expanded else NORMAL_WIDTH
+        target_h = EXPERT_HEIGHT if expanded else WINDOW_HEIGHT
         self._is_expert_expanded = bool(expanded)
         if not self._window:
             return {"ok": False}
@@ -403,7 +405,7 @@ class CrustyV2Api:
         def _resize(form: Any) -> tuple[int, int]:
             scale = getattr(form, "_scale", 1.0) or 1.0
             new_phys_w = int(target_w * scale)
-            new_phys_h = int(WINDOW_HEIGHT * scale)
+            new_phys_h = int(target_h * scale)
             hwnd = form.Handle.ToInt32()
 
             SWP_NOMOVE = 0x0002
@@ -421,7 +423,7 @@ class CrustyV2Api:
             return (int(form.Location.X), int(form.Location.Y))
 
         loc = _invoke_on_form(self._window, _resize) or (0, 0)
-        return {"ok": True, "width": target_w, "height": WINDOW_HEIGHT, "anchor_x": loc[0], "anchor_y": loc[1]}
+        return {"ok": True, "width": target_w, "height": target_h, "anchor_x": loc[0], "anchor_y": loc[1]}
 
     def trigger_window_recoil(self) -> bool:
         """120ms physical micro-recoil shake on detonation."""
@@ -685,8 +687,64 @@ class CrustyV2Api:
         purge_all_preview_temp_files()
         return self.load_file_by_path(norm, multi_dropped=False, reset_combo=False)
 
+    def read_clipboard_text(self) -> dict[str, Any]:
+        """Lightweight text-only clipboard reader for focus-throttled CRUSTY3/CRUSTY2 patch sniffer."""
+        def _get_txt(_form: Any) -> str:
+            import clr
+            clr.AddReference("System.Windows.Forms")
+            import System.Windows.Forms as WinForms
+
+            if WinForms.Clipboard.ContainsText():
+                return str(WinForms.Clipboard.GetText() or "").strip()
+            return ""
+
+        txt = _invoke_on_form(self._window, _get_txt) or ""
+        return {"ok": True, "text": txt}
+
+    def save_specimen_card(
+        self,
+        data_url: str,
+        suggested_name: str = "CRUSTY_SPECIMEN.png",
+        direct_path: Optional[str] = None,
+    ) -> dict[str, Any]:
+        """Save 1080x1440 HD Specimen Card PNG exported from frontend Canvas."""
+        if not data_url or "," not in data_url:
+            return {"ok": False, "error": "Invalid image data URL"}
+        try:
+            raw_png = base64.b64decode(data_url.split(",", 1)[1])
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+        if len(raw_png) < 64:
+            return {"ok": False, "error": "Empty PNG payload"}
+
+        clean_suggest = (suggested_name or "CRUSTY_SPECIMEN.png").strip()
+        if not clean_suggest.lower().endswith(".png"):
+            clean_suggest += ".png"
+
+        if direct_path:
+            target = os.path.abspath(direct_path)
+        else:
+            if not self._window:
+                return {"ok": False, "error": "No active window"}
+            res = self._window.create_file_dialog(
+                webview.FileDialog.SAVE,
+                directory=self._last_dir,
+                save_filename=clean_suggest,
+                file_types=("PNG Image (*.png)", "All Files (*.*)"),
+            )
+            if not res:
+                return {"ok": False, "cancelled": True}
+            target = os.path.abspath(res[0] if isinstance(res, (list, tuple)) else str(res))
+
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        tmp_p = f"{target}.tmp"
+        with open(tmp_p, "wb") as fp:
+            fp.write(raw_png)
+        os.replace(tmp_p, target)
+        return {"ok": True, "path": target, "bytes": len(raw_png)}
+
     def paste_from_clipboard(self) -> dict[str, Any]:
-        """Handle global Ctrl+V: checks Windows FileDropList first, then CRUSTY2 share code text."""
+        """Handle global Ctrl+V: checks Windows FileDropList first, then CRUSTY3 / CRUSTY2 share code text."""
         def _read_clip(_form: Any) -> dict[str, Any]:
             import clr
             clr.AddReference("System.Windows.Forms")
@@ -707,8 +765,15 @@ class CrustyV2Api:
             return self._dispatch_dropped_or_pasted_paths(paths)
         if clip.get("type") == "text":
             txt = clip.get("text", "")
-            if txt.startswith("CRUSTY2-A:") or txt.startswith("CRUSTY2-V:"):
-                return self.import_share_code(txt)
+            up = txt.upper()
+            if "CRUSTY//" in up or "CL-A-" in up or "CL-V-" in up or "CL-X-" in up:
+                return {"mode": "crusty3", "ok": True, "text": txt}
+            if "CRUSTY2-A:" in txt or "CRUSTY2-V:" in txt:
+                idx_a = txt.find("CRUSTY2-A:")
+                idx_v = txt.find("CRUSTY2-V:")
+                start = idx_a if idx_a >= 0 else idx_v
+                token_str = txt[start:].split()[0].strip("[]()\"'")
+                return self.import_share_code(token_str)
             unq = txt.strip('"').strip("'")
             if os.path.exists(unq):
                 return self._dispatch_dropped_or_pasted_paths([unq])
@@ -1190,7 +1255,7 @@ def _run_v2_packaged_self_check(
                 and ui_snap.get("defaultTheme") == "obsidian"
                 and ui_snap.get("hasNoBuiltinAvatarPhoto") is True
                 and ui_snap.get("presetsCount") == 24
-                and w_expanded >= 740
+                and w_expanded >= 795
                 and 445 <= w_normal <= 475
                 and x_before == x_pro == x_norm
                 and y_before == y_pro == y_norm
@@ -1239,7 +1304,7 @@ def main() -> None:
     icon_path = get_resource_path(os.path.join("assets", "icon.ico"))
 
     win_kwargs: dict[str, Any] = {
-        "title": "CRUSTY LAB v2.1",
+        "title": "CRUSTY LAB v2.2",
         "url": ui_app,
         "js_api": api,
         "width": NORMAL_WIDTH,

@@ -16,7 +16,7 @@ import zlib
 from typing import Any, Optional
 
 SUPPORTED_LANGS = ("en", "zh_CN", "ja", "ko", "es", "ru", "pt_BR")
-SUPPORTED_THEMES = ("obsidian", "amber", "green", "purple", "silver")
+SUPPORTED_THEMES = ("obsidian", "silver")
 SUPPORTED_SCANLINES = ("off", "light", "heavy")
 
 DEFAULT_SETTINGS: dict[str, Any] = {
@@ -229,7 +229,7 @@ class UserStore:
         vault = self.load_recipes()
         payload = {
             "app": "CRUSTY_LAB_V2",
-            "version": "2.1",
+            "version": "2.2",
             "audio": vault["audio"],
             "video": vault["video"],
         }

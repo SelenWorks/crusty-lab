@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>CRUSTY LAB v2.1</title>
+  <title>CRUSTY LAB v2.2</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -47,6 +47,9 @@
         <rect x="6" y="6" width="9" height="9" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.4"/>
         <path d="M4 12H3.5A1.5 1.5 0 0 1 2 10.5v-7A1.5 1.5 0 0 1 3.5 2h7A1.5 1.5 0 0 1 12 3.5V4" fill="none" stroke="currentColor" stroke-width="1.4"/>
       </symbol>
+      <symbol id="ico-folder" viewBox="0 0 18 18">
+        <path d="M2.2 5A1.6 1.6 0 0 1 3.8 3.4h3.3l1.5 1.7h5.6A1.6 1.6 0 0 1 15.8 6.7v6.3a1.6 1.6 0 0 1-1.6 1.6H3.8a1.6 1.6 0 0 1-1.6-1.6V5Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+      </symbol>
     </defs>
   </svg>
 
@@ -60,13 +63,17 @@
           <svg viewBox="0 0 20 20"><use href="#ico-gear"></use></svg>
         </button>
         <div class="brand-group">
-          <span class="brand-title" id="brandTitleText">CRUSTY LAB v2.1</span>
+          <span class="brand-title" id="brandTitleText">CRUSTY LAB v2.2</span>
           <span class="brand-ver" id="brandVerText"></span>
         </div>
       </div>
 
       <div class="topbar-center">
-        <span class="status-led" id="topStatusLed" title="Engine Ready"></span>
+        <div class="theme-capsule-switch" id="topThemeCapsule" role="group">
+          <button type="button" class="theme-dot-btn obsidian-dot active" data-theme-pick="obsidian" id="btnTopThemeObsidian" title="Skin: Stealth Obsidian"></button>
+          <button type="button" class="theme-dot-btn silver-dot" data-theme-pick="silver" id="btnTopThemeSilver" title="Skin: Retro Silver"></button>
+        </div>
+        <span class="status-led hidden" id="topStatusLed" aria-hidden="true"></span>
       </div>
 
       <div class="topbar-right">
@@ -79,10 +86,19 @@
       </div>
     </header>
 
+    <!-- Non-Blocking 1-Line Clipboard Patch Sniffer Strip -->
+    <div class="patch-sniff-banner hidden" id="patchSniffBanner">
+      <span class="sniff-dot"></span>
+      <span class="sniff-text" id="sniffCodeText">PATCH DETECTED: CL-A-0000-00</span>
+      <div class="sniff-actions">
+        <button type="button" class="sniff-load-btn" id="btnSniffLoad">LOAD</button>
+        <button type="button" class="sniff-close-btn" id="btnSniffDismiss" aria-label="Dismiss">✕</button>
+      </div>
+    </div>
+
     <!-- ==================== 2. INNER HARDWARE CHASSIS ==================== -->
     <main class="chassis-body">
       <div class="corner-screws top-screws" aria-hidden="true">
-        <!-- Fixed Unified Global Mode Switch (Left-Anchored so coordinates NEVER drift!) -->
         <div class="top-mode-anchor">
           <svg class="screw"><use href="#ico-screw"></use></svg>
           <div class="global-mode-switch" id="globalModeSwitch">
@@ -93,7 +109,51 @@
         <svg class="screw"><use href="#ico-screw"></use></svg>
       </div>
 
-      <!-- Compact Header Deck (Shown identically across AUDIO/VIDEO in Normal; slimmed identically across AUDIO/VIDEO in Pro) -->
+      <!-- ==================== v2.2 48px GEIGER INSTRUMENT COCKPIT ==================== -->
+      <section class="geiger-cockpit" id="geigerCockpit">
+        <!-- Left Bay: Silkscreen Level + 7-Segment LED Ladder (1 2 3 | 4 5 6 | Ω) -->
+        <div class="geiger-left-bay">
+          <div class="geiger-lv-readout">
+            <span class="geiger-lv-num" id="geigerLvNum">LV.0</span>
+            <span class="geiger-lv-sub" id="geigerLvSub">INNOCENT</span>
+          </div>
+          <div class="geiger-led-rack" id="geigerLedRack">
+            <div class="geiger-led-cell" data-lv="1"><span class="gled"></span><i class="gnum">1</i></div>
+            <div class="geiger-led-cell" data-lv="2"><span class="gled"></span><i class="gnum">2</i></div>
+            <div class="geiger-led-cell" data-lv="3"><span class="gled"></span><i class="gnum">3</i></div>
+            <span class="geiger-wall-sep" id="geigerWallSep" aria-hidden="true"></span>
+            <div class="geiger-led-cell" data-lv="4"><span class="gled"></span><i class="gnum">4</i></div>
+            <div class="geiger-led-cell" data-lv="5"><span class="gled"></span><i class="gnum">5</i></div>
+            <div class="geiger-led-cell" data-lv="6"><span class="gled"></span><i class="gnum">6</i></div>
+            <div class="geiger-led-cell omega-cell" data-lv="7"><span class="gled">Ω</span><i class="gnum">Ω</i></div>
+          </div>
+        </div>
+
+        <!-- Center Bay: Clean Single-Line Dot-Matrix Signal Status Screen (No empty slots, no x1.4 numbers!) -->
+        <div class="geiger-center-bay">
+          <span class="cockpit-micro-lbl" id="lblCockpitSignal">SIGNAL STATUS</span>
+          <div class="dot-matrix-well" id="geigerDotScreen">
+            <span class="dot-matrix-text" id="geigerDotText">STANDBY // AWAITING SIGNAL</span>
+          </div>
+        </div>
+
+        <!-- Right Bay: CLARITY / CHARRED Analog Fire-Control Needle Gauge -->
+        <div class="geiger-right-bay">
+          <span class="cockpit-micro-lbl" id="lblCockpitMeter">CLARITY / CHARRED</span>
+          <div class="clarity-gauge-well">
+            <div class="clarity-gauge-scale">
+              <span class="clarity-red-zone"></span>
+              <span class="clarity-needle" id="clarityNeedle" style="left: 10%"></span>
+            </div>
+            <div class="clarity-sub-labels">
+              <span id="lblCockpitClarity">CLARITY</span>
+              <span class="charred-lbl" id="lblCockpitCharred">CHARRED</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Compact Header Deck -->
       <section class="identity-deck" id="identityDeck">
         <div class="officer-row" id="officerRow">
           <div class="avatar-bezel" id="avatarBox" role="button" tabindex="0">
@@ -101,10 +161,25 @@
             <span class="rivet bl"></span><span class="rivet br"></span>
             <div class="avatar-screen">
               <div class="avatar-placeholder" id="avatarPlaceholder">
-                <span class="plus-mark">+</span>
+                <svg class="mascot-default-svg" viewBox="0 0 64 60" fill="none" aria-hidden="true">
+                  <!-- Studio Headphone Band -->
+                  <path d="M12 31C12 18.5 20.5 11 32 11C43.5 11 52 18.5 52 31" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
+                  <rect x="7.5" y="27" width="6.5" height="14" rx="2.5" fill="var(--amber-glow)" stroke="currentColor" stroke-width="1.8"/>
+                  <rect x="50" y="27" width="6.5" height="14" rx="2.5" fill="var(--amber-glow)" stroke="currentColor" stroke-width="1.8"/>
+                  <!-- Bomber Cat Ears & Head (Transparent Background) -->
+                  <path d="M17 24L19 13L27 20H37L45 13L47 24C49 27.5 49.5 32 48.5 38C47.2 44.5 41.5 48 32 48C22.5 48 16.8 44.5 15.5 38C14.5 32 15 27.5 17 24Z" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/>
+                  <!-- Tactical CRT Goggles / Visor -->
+                  <rect x="19.5" y="26.5" width="25" height="9.5" rx="3" stroke="var(--amber-glow)" stroke-width="1.9"/>
+                  <rect x="23" y="29.5" width="5" height="3.5" rx="1" fill="var(--amber-glow)"/>
+                  <rect x="36" y="29.5" width="5" height="3.5" rx="1" fill="var(--amber-glow)"/>
+                  <!-- Whiskers & Smirk -->
+                  <path d="M29 40.5L32 42.5L35 40.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                  <line x1="12" y1="37" x2="18" y2="38" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                  <line x1="46" y1="38" x2="52" y2="37" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                </svg>
                 <span class="add-id-text" id="addIdLabel">+ ADD ID</span>
               </div>
-              <img id="avatarImg" class="avatar-photo hidden" alt="Operator ID" draggable="false" />
+              <img id="avatarImg" class="avatar-photo hidden" alt="" draggable="false" />
               <div class="scanline-overlay"></div>
             </div>
           </div>
@@ -118,7 +193,6 @@
         <!-- Smart Dropzone with 0ms Instant Probing Feedback -->
         <div class="dropzone-outer" id="dropzone">
           <div class="dropzone-inner">
-            <!-- Empty Drop State -->
             <div class="dz-empty-view" id="dzEmptyView">
               <div class="dz-main-line">
                 <svg class="file-wave-ico" viewBox="0 0 22 24" fill="none">
@@ -132,14 +206,12 @@
               <button type="button" class="demo-link-btn" id="btnLoadDemo">No clip handy? Click to load built-in 3s test clip</button>
             </div>
 
-            <!-- 0ms Probing State -->
             <div class="dz-probing-view hidden" id="dzProbingView">
               <span class="probe-hourglass">⏳</span>
               <span class="probe-filename" id="probeFilenameText">Analyzing clip.mp4...</span>
               <div class="probe-shimmer-bar"></div>
             </div>
 
-            <!-- Loaded Media Micro-Badge State -->
             <div class="dz-loaded-view hidden" id="dzLoadedView">
               <span class="media-ext-tag" id="mediaExtTag">MP4</span>
               <span class="media-filename" id="mediaFilename">sample.mp4</span>
@@ -163,9 +235,8 @@
 
       <!-- ==================== 4. WORKBENCH DECK ==================== -->
       <section class="workbench-deck">
-        <!-- ================= AUDIO DOMAIN ================= -->
+        <!-- ================= NORMAL MODE PANES (460x700) ================= -->
         <div class="domain-pane" id="paneAudio">
-          <!-- Audio Sub-Header: Current Mode Tag + Independent Reverse Switch -->
           <div class="submode-bar">
             <span class="submode-title-chip" id="audioSubmodeChip">PRESETS</span>
             <div class="reverse-ctrl-group">
@@ -176,7 +247,6 @@
             </div>
           </div>
 
-          <!-- A1. AUDIO NORMAL MODE: PRESETS (Flat, Unfolded) -->
           <div class="normal-view" id="viewAudioPresets">
             <div class="subcat-tabs" id="audioCatTabs">
               <button type="button" class="subcat-btn active" data-cat="boom" id="catBtnBoom">BOOM</button>
@@ -195,58 +265,18 @@
               <div class="vault-list" id="audioVaultList"></div>
             </div>
           </div>
-
-          <!-- A2. AUDIO PRO MODE: AUDIO LAB (Dual-Column 760px, Zero First-Screen Scroll) -->
-          <div class="expert-dual-view hidden" id="viewAudioLab">
-            <div class="expert-left-col">
-              <div class="scope-bezel">
-                <canvas id="scopeCanvas" width="300" height="190"></canvas>
-                <span class="peak-limit-label" id="lblPeakLimit">PEAK LIMIT</span>
-              </div>
-
-              <div class="preview-bar">
-                <button type="button" class="hw-action-btn preview-trigger" id="btnPreview3s">▶ PREVIEW 3s</button>
-                <div class="safe-vol-wrap" title="Local preview volume only (40% default safe loudness)">
-                  <svg class="vol-mini-ico" viewBox="0 0 18 18"><use href="#ico-vol-on"></use></svg>
-                  <input type="range" id="previewVolSlider" min="0" max="100" value="40" class="mini-range" />
-                  <span class="safe-vol-pct" id="previewVolText">40%</span>
-                </div>
-              </div>
-
-              <div class="triple-btn-row">
-                <button type="button" class="hw-action-btn" id="btnAudioRandom">RANDOM</button>
-                <button type="button" class="hw-action-btn" id="btnAudioReset">RESET</button>
-                <button type="button" class="hw-action-btn" id="btnAudioSave">SAVE</button>
-              </div>
-            </div>
-
-            <div class="expert-right-col">
-              <div class="sliders-stack" id="audioPrimarySliders"></div>
-
-              <button type="button" class="adv-collapse-btn" id="btnToggleAudioAdv">
-                <span class="adv-arrow" id="audioAdvArrow">▸</span>
-                <span id="lblAdvancedAudio">ADVANCED PARAMS</span>
-              </button>
-
-              <div class="adv-drawer hidden" id="audioAdvDrawer">
-                <div class="sliders-stack" id="audioAdvSliders"></div>
-              </div>
-            </div>
-          </div>
         </div>
 
-        <!-- ================= VIDEO DOMAIN ================= -->
         <div class="domain-pane hidden" id="paneVideo">
           <div class="pure-audio-veil hidden" id="pureAudioVeil">
             <span id="lblVideoBypass">PURE AUDIO LOADED · VIDEO RUIN BYPASSED</span>
           </div>
 
           <div class="submode-bar">
-            <span class="submode-title-chip" id="videoSubmodeChip">QUICK RUIN</span>
+            <span class="submode-title-chip" id="videoSubmodeChip">VIDEO PRESETS</span>
             <button type="button" class="mini-hw-btn" id="btnQuickVideoRandom">🎲 RANDOM</button>
           </div>
 
-          <!-- V1. VIDEO NORMAL MODE: SYMMETRIC 6 PRESETS + RANDOM + MY RUIN -->
           <div class="normal-view" id="viewVideoQuick">
             <div class="subcat-tabs two-cols" id="videoCatTabs">
               <button type="button" class="subcat-btn active" data-vcat="presets" id="vcatBtnPresets">PRESETS</button>
@@ -262,47 +292,117 @@
               <div class="vault-list" id="videoVaultList"></div>
             </div>
           </div>
+        </div>
 
-          <!-- V2. VIDEO PRO MODE: SHREDDER (Dual-Column 760px: Instant Static + 3s Dynamic Loop) -->
-          <div class="expert-dual-view hidden" id="viewVideoShredder">
-            <div class="expert-left-col shredder-left-col">
+        <!-- ================= PRO STUDIO SHELL (820x720: Left Dual-Monitor + Right Domain Compartments) ================= -->
+        <div class="pro-studio-shell hidden" id="proStudioShell">
+          <!-- LEFT COLUMN: Permanently Stacked 16:9 CRT Monitor (Top) + Audio Oscilloscope (Bottom) -->
+          <div class="pro-dual-monitor-col" id="proDualMonitorCol">
+            <div class="pro-monitor-card crt-module">
+              <div class="monitor-card-head">
+                <span class="monitor-head-lbl" id="lblCrtMonitor">VIDEO MONITOR // CRT 16:9</span>
+              </div>
               <div class="crt-preview-bezel">
                 <div class="crt-preview-screen" id="crtPreviewScreen">
-                  <img id="videoPreviewImg" alt="Video Preview" draggable="false" />
-                  <video id="shredPreviewVideo" class="shred-vid hidden" muted loop playsinline></video>
-                  <video id="shredOrigVideo" class="shred-vid hidden" muted loop playsinline></video>
+                  <canvas id="crtStaticCanvas" class="crt-static-canvas hidden" width="320" height="180"></canvas>
+                  <img id="videoPreviewImg" class="hidden" alt="" draggable="false" />
+                  <video id="shredPreviewVideo" class="shred-vid hidden" playsinline preload="auto"></video>
+                  <video id="shredOrigVideo" class="shred-vid hidden" muted playsinline preload="auto"></video>
+                  <div class="crt-standby-screen" id="crtStandbyScreen">
+                    <span class="crt-standby-code" id="crtStandbyText">NO VIDEO SIGNAL // STANDBY</span>
+                  </div>
                 </div>
               </div>
-
-              <div class="shred-preview-actions">
-                <button type="button" class="hw-action-btn" id="btnShredPreview3s">▶ PREVIEW 3s</button>
+              <div class="crt-action-bar">
                 <button type="button" class="hw-action-btn" id="btnHoldOriginal">HOLD FOR ORIGINAL</button>
-              </div>
-
-              <div class="triple-btn-row">
-                <button type="button" class="hw-action-btn" id="btnVideoRandom">RANDOM</button>
-                <button type="button" class="hw-action-btn" id="btnVideoReset">RESET</button>
-                <button type="button" class="hw-action-btn" id="btnVideoSave">SAVE</button>
+                <button type="button" class="hw-action-btn preview-trigger-short" id="btnShredPreview3s">▶ 3s</button>
               </div>
             </div>
 
-            <div class="expert-right-col">
-              <div class="sliders-stack" id="videoPrimarySliders"></div>
+            <div class="pro-monitor-card scope-module">
+              <div class="monitor-card-head">
+                <span class="monitor-head-lbl" id="lblOscMonitor">OSCILLOSCOPE // SIGNAL</span>
+                <span class="peak-limit-inline" id="lblPeakLimit">PEAK LIMIT</span>
+              </div>
+              <div class="scope-bezel">
+                <canvas id="scopeCanvas" width="300" height="190"></canvas>
+              </div>
+              <div class="preview-bar compact-preview-bar">
+                <button type="button" class="hw-action-btn preview-trigger" id="btnPreview3s">▶ PREVIEW 3s</button>
+                <div class="safe-vol-wrap" title="Local preview volume only (40% default safe loudness)">
+                  <svg class="vol-mini-ico" viewBox="0 0 18 18"><use href="#ico-vol-on"></use></svg>
+                  <input type="range" id="previewVolSlider" min="0" max="100" value="40" class="mini-range" />
+                  <span class="safe-vol-pct" id="previewVolText">40%</span>
+                </div>
+              </div>
+            </div>
+          </div>
 
-              <button type="button" class="adv-collapse-btn" id="btnToggleVideoAdv">
-                <span class="adv-arrow" id="videoAdvArrow">▸</span>
-                <span id="lblAdvancedVideo">ADVANCED PARAMS</span>
-              </button>
+          <!-- RIGHT COLUMN: Strictly Separated AUDIO / VIDEO Slider Compartments -->
+          <div class="pro-right-rack-col" id="proRightRackCol">
+            <!-- Pro Audio Compartment -->
+            <div class="pro-compartment" id="viewAudioLab">
+              <div class="pro-rack-toolbar">
+                <div class="reverse-ctrl-group">
+                  <span class="rev-label" id="lblReversePro">REVERSE</span>
+                  <button type="button" class="hw-toggle" id="toggleReversePro" role="switch" aria-checked="false">
+                    <span class="hw-knob"></span>
+                  </button>
+                </div>
+                <div class="triple-btn-row compact-triple">
+                  <button type="button" class="mini-hw-btn" id="btnAudioRandom">RANDOM</button>
+                  <button type="button" class="mini-hw-btn" id="btnAudioReset">RESET</button>
+                  <button type="button" class="mini-hw-btn" id="btnAudioSave">SAVE</button>
+                </div>
+              </div>
 
-              <div class="adv-drawer hidden" id="videoAdvDrawer">
-                <div class="sliders-stack" id="videoAdvSliders"></div>
+              <div class="expert-right-col">
+                <div class="sliders-stack" id="audioPrimarySliders"></div>
+
+                <button type="button" class="adv-collapse-btn" id="btnToggleAudioAdv">
+                  <span class="adv-arrow" id="audioAdvArrow">▸</span>
+                  <span id="lblAdvancedAudio">ADVANCED PARAMS</span>
+                </button>
+
+                <div class="adv-drawer hidden" id="audioAdvDrawer">
+                  <div class="sliders-stack" id="audioAdvSliders"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Pro Video Compartment -->
+            <div class="pro-compartment hidden" id="viewVideoShredder">
+              <div class="pure-audio-veil hidden" id="proPureAudioVeil">
+                <span id="lblProVideoBypass">PURE AUDIO LOADED · VIDEO RUIN BYPASSED</span>
+              </div>
+
+              <div class="pro-rack-toolbar">
+                <span class="submode-title-chip" id="proVideoRackTitle">SHREDDER</span>
+                <div class="triple-btn-row compact-triple">
+                  <button type="button" class="mini-hw-btn" id="btnVideoRandom">RANDOM</button>
+                  <button type="button" class="mini-hw-btn" id="btnVideoReset">RESET</button>
+                  <button type="button" class="mini-hw-btn" id="btnVideoSave">SAVE</button>
+                </div>
+              </div>
+
+              <div class="expert-right-col">
+                <div class="sliders-stack" id="videoPrimarySliders"></div>
+
+                <button type="button" class="adv-collapse-btn" id="btnToggleVideoAdv">
+                  <span class="adv-arrow" id="videoAdvArrow">▸</span>
+                  <span id="lblAdvancedVideo">ADVANCED PARAMS</span>
+                </button>
+
+                <div class="adv-drawer hidden" id="videoAdvDrawer">
+                  <div class="sliders-stack" id="videoAdvSliders"></div>
+                </div>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- ==================== 5. ACTIVE BUFF CAPSULE BAR (Scrollable + Non-Clipped ×) ==================== -->
+      <!-- ==================== 5. ACTIVE BUFF CAPSULE BAR (Single-Line Locked) ==================== -->
       <section class="buff-strip-row">
         <div class="buff-capsules" id="buffCapsules"></div>
         <div class="buff-tools">
@@ -315,23 +415,15 @@
         </div>
       </section>
 
-      <!-- ==================== 6. BOTTOM LAUNCH DOCK ==================== -->
+      <!-- ==================== 6. BOTTOM LAUNCH DOCK (Clean Single-Cockpit Authority) ==================== -->
       <footer class="launch-dock">
-        <button type="button" class="sfx-mute-btn" id="btnToggleSfx" title="Toggle UI Click SFX">
+        <button type="button" class="sfx-mute-btn dock-sfx-btn" id="btnToggleSfx" title="Toggle UI Click SFX">
           <svg viewBox="0 0 18 18"><use id="sfxIconUse" href="#ico-vol-on"></use></svg>
         </button>
 
-        <div class="meter-box">
-          <div class="meter-segments" id="meterSegments">
-            <span></span><span></span><span></span><span></span><span></span>
-          </div>
-          <div class="meter-label" id="meterLabelText">LV.0 Innocent Clip</div>
-        </div>
-
-        <!-- Normal Mode Compact 3s Preview Button -->
         <button type="button" class="hw-action-btn normal-preview-btn" id="btnNormalPreview3s">▶ 3s</button>
 
-        <div class="crimson-trigger-well">
+        <div class="crimson-trigger-well" id="launchTriggerWell">
           <button type="button" class="crimson-btn" id="btnDetonate">
             <span id="lblLaunchBtn">DETONATE</span>
           </button>
@@ -344,7 +436,7 @@
         <svg class="screw"><use href="#ico-screw"></use></svg>
       </div>
 
-      <!-- ==================== OVERLAY 0: 3s COMBINED A+V PREVIEW POPOVER (Normal & Pro) ==================== -->
+      <!-- ==================== OVERLAY 0: 3s COMBINED A+V PREVIEW POPOVER ==================== -->
       <div class="overlay-mask hidden" id="normalPreviewModal">
         <div class="dialog-card preview-popover-card" id="previewPopoverCard">
           <div class="drawer-head compact-head">
@@ -373,7 +465,7 @@
         </div>
       </div>
 
-      <!-- ==================== OVERLAY B: COMPLETION VIEW (Strictly 3 Main Buttons!) ==================== -->
+      <!-- ==================== OVERLAY B: v2.2 THERMAL SPECIMEN SLIDE-OUT COMPLETION VIEW ==================== -->
       <div class="overlay-mask hidden" id="doneOverlay">
         <div class="dialog-card done-card">
           <div class="done-badge-row">
@@ -382,17 +474,30 @@
           </div>
           <h3 class="dialog-title" id="lblDoneTitle">Freshly Fried &amp; Ready to Ship</h3>
 
+          <!-- Thermal Specimen Card Slide-Out Stage -->
+          <div class="specimen-slide-stage" id="specimenSlideStage">
+            <canvas id="doneSpecimenCanvas" width="1080" height="1440"></canvas>
+          </div>
+
           <div class="output-file-capsule" id="outputFileCapsule" title="">
             <span class="capsule-grip">⋮⋮</span>
             <span class="capsule-fname" id="doneFilenameText">output_EARRAPE.mp4</span>
             <button type="button" class="capsule-copy-btn" id="btnCopyOutputFile" title="Copy file to clipboard">
               <svg viewBox="0 0 18 18"><use href="#ico-copy"></use></svg>
             </button>
+            <button type="button" class="capsule-copy-btn" id="btnOpenOutFolder" title="Open File Location">
+              <svg viewBox="0 0 18 18"><use href="#ico-folder"></use></svg>
+            </button>
           </div>
-          <div class="drag-out-hint" id="lblDragHint">Drag pill out to chat / desktop, or click copy icon</div>
+          <div class="drag-out-hint" id="lblDragHint">Drag pill out to chat / desktop, or click copy / folder</div>
 
-          <div class="done-three-btns">
-            <button type="button" class="hw-action-btn" id="btnOpenOutFolder">Open File Location</button>
+          <!-- 4 Clean Specimen Export Actions: Copy Code (+Meme/Blind/Raw toggle), Save Card, Stack More Buffs, Done / New File -->
+          <div class="done-four-btns" id="doneActionGrid">
+            <div class="copy-patch-split">
+              <button type="button" class="hw-action-btn copy-main-part" id="btnDoneCopyCode">Copy Code</button>
+              <button type="button" class="hw-action-btn copy-mode-part" id="btnCycleCopyMode" title="Switch Copy Format">Meme</button>
+            </div>
+            <button type="button" class="hw-action-btn" id="btnSaveSpecimenCard">Save Card</button>
             <button type="button" class="hw-action-btn accent-outline" id="btnStackBuff">Stack More Buffs</button>
             <button type="button" class="hw-action-btn" id="btnDoneBack">Done / New File</button>
           </div>
@@ -469,7 +574,6 @@
           </div>
 
           <div class="drawer-scroll">
-            <!-- 1. Output Card -->
             <div class="cfg-card">
               <div class="cfg-sec-title" id="lblSecOutput">OUTPUT &amp; PIPELINE</div>
               <div class="cfg-row">
@@ -493,7 +597,6 @@
               </label>
             </div>
 
-            <!-- 2. Appearance Card -->
             <div class="cfg-card">
               <div class="cfg-sec-title" id="lblSecAppear">APPEARANCE &amp; IDENTITY</div>
               <div class="cfg-row">
@@ -503,11 +606,8 @@
               <div class="cfg-row">
                 <span id="lblCfgTheme">Hardware Skin</span>
                 <select id="cfgThemeSelect" class="hw-select">
-                  <option value="obsidian" id="optThemeObsidian">1. Stealth Obsidian</option>
-                  <option value="amber" id="optThemeAmber">2. Amber Lab</option>
-                  <option value="green" id="optThemeGreen">3. Biohazard Green</option>
-                  <option value="purple" id="optThemePurple">4. Electric Purple</option>
-                  <option value="silver" id="optThemeSilver">5. Retro Silver (Light)</option>
+                  <option value="obsidian" id="optThemeObsidian">1. Stealth Obsidian (Default)</option>
+                  <option value="silver" id="optThemeSilver">2. Retro Silver (Light)</option>
                 </select>
               </div>
               <div class="cfg-row">
@@ -536,7 +636,6 @@
               </label>
             </div>
 
-            <!-- 3. Recipe Vault Card -->
             <div class="cfg-card">
               <div class="cfg-sec-title" id="lblSecRecipes">RECIPE VAULT</div>
               <div class="cfg-btn-grid">
@@ -547,7 +646,6 @@
               </div>
             </div>
 
-            <!-- 4. System & Open-Source Disclaimer Card -->
             <div class="cfg-card">
               <div class="cfg-sec-title" id="lblSecAbout">SYSTEM &amp; TELEMETRY</div>
               <div class="cfg-row">
@@ -559,7 +657,7 @@
                 <input type="checkbox" id="cfgAlwaysOnTop" />
               </label>
               <div class="stats-readout" id="cfgStatsReadout">DESTROYED: 0 | MAX COMBO: x0</div>
-              <button type="button" class="mini-hw-btn full-w" id="btnOpenGithub">CRUSTY LAB v2.1 · GitHub</button>
+              <button type="button" class="mini-hw-btn full-w" id="btnOpenGithub">CRUSTY LAB v2.2 · GitHub</button>
               <p class="disclaimer-box" id="lblDisclaimer"></p>
             </div>
 
@@ -573,6 +671,7 @@
   </div>
 
   <audio id="previewAudioEl" preload="none"></audio>
+  <script src="alchemy.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

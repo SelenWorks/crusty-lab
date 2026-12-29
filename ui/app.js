@@ -1,12 +1,10 @@
 /* ==========================================================================
-   CRUSTY LAB v2.1 — Studio Controller
-   - Global Shared `uiMode` ('normal' 460x700 | 'pro' 760x700) with locked top-left anchor
-   - Symmetric Normal Video Presets (6 One-Click Presets + Random + MY RUIN)
-   - Unified 10-Parameter v2.1 Video Schema (`saturation`, `contrast_burn`, `pixelate`, `fps_drop` + 6 Advanced)
-   - `activeVideoPreset` Bidirectional Sync + v2.0 Legacy `deep_fry` Compatibility Shim
-   - `previewGen` Generation-Token Race Guard + Instant Click-to-Cancel on all 3 Previews & Export
-   - Post-Export Closed-Loop State Machine (`Done / New File` & `Stack More Buffs`)
-   - Top-Centered Singleton Click-Through Toast & Single-Line Scrollable Buff Bar
+   CRUSTY LAB v2.2 — Flagship Dual-Monitor Hardware Studio & Alchemy Controller
+   - Global Shared `uiMode` ('normal' 460x700 | 'pro' 820x720) with locked top-left anchor
+   - Top 48px Geiger Instrument Cockpit (LV.1-LV.7 + Ω + Clean Dot-Matrix + Clarity/Charred Gauge)
+   - Pro Left Dual-Monitor (16:9 CRT + Real-Time Oscilloscope) + Right Domain Compartments
+   - 60fps Zero-IPC Alchemy Scoring, CRUSTY3 + Legacy CRUSTY2 Codec, & Clipboard Sniffer
+   - Thermal Specimen Slide-Out Card Preview (1080x1440 PNG Export)
    ========================================================================== */
 
 const DEFAULT_VIDEO_PARAMS = {
@@ -30,6 +28,12 @@ const FALLBACK_VIDEO_PRESETS = [
   { id: "nokia_2008", danger: 56, params: { saturation: -26, contrast_burn: 28, pixelate: 38, fps_drop: 84, bitrate_starve: 84, blur: 18, wide_stretch: 0, alien_hue: 0, rgb_glitch: 0, cursed_invert: false } },
   { id: "cctv_ghost", danger: 60, params: { saturation: -68, contrast_burn: 76, pixelate: 20, fps_drop: 74, bitrate_starve: 58, blur: 46, wide_stretch: 0, alien_hue: 26, rgb_glitch: 24, cursed_invert: false } }
 ];
+
+const SUPPORTED_UI_THEMES = ["obsidian", "silver"];
+
+function normalizeThemeId(th) {
+  return SUPPORTED_UI_THEMES.includes(th) ? th : "obsidian";
+}
 
 function upgradeLegacyVideoParams(raw) {
   const p = { ...(raw || {}) };
@@ -93,7 +97,7 @@ const state = {
     video_params: { ...DEFAULT_VIDEO_PARAMS }
   },
 
-  // Global Shared Mode ('normal' = 460x700 | 'pro' = 760x700) & Domain ('audio' | 'video')
+  // Global Shared Mode ('normal' = 460x700 | 'pro' = 820x720) & Domain ('audio' | 'video')
   uiMode: "normal",
   activeDomain: "audio",
   activeAudioCat: "boom",
@@ -104,7 +108,7 @@ const state = {
   selectedPresetId: null,
   selectedCustomAudioId: null,
 
-  activeVideoPreset: null,           // preset id (when builtin) or recipe name (when custom) or null (custom sliders)
+  activeVideoPreset: null,
   activeVideoPresetKind: null,       // 'builtin' | 'custom' | null
   selectedCustomVideoId: null,
 
@@ -116,7 +120,16 @@ const state = {
     treble: 0, lowpass: 20000, crush: 0, echo: 0, tremolo: 0, pan: 0, phase_flip: false
   },
   videoParams: videoParamsStore,
-  shredder: videoParamsStore,        // Alias pointing to exact same object
+  shredder: videoParamsStore,
+
+  // v2.2 Alchemy, Specimen Card & Clipboard Sniffer State
+  lastAlchemy: null,
+  lastExportEncoded: null,
+  lastExportParamSummary: "",
+  copyShareMode: "meme",             // 'meme' | 'blind' | 'raw'
+  lastDismissedCode: "",
+  currentLoadedCode: "",
+  pendingSniffPatch: null,
 
   // Structured Mascot Quote State for 7-Language Live Hot-Swapping
   currentMascotState: { key: "idle", idx: 0, warningKey: "" },
@@ -143,8 +156,14 @@ const state = {
   isNormalPopoverOpen: false,
   previewVolume: 0.40,
   scopePeaks: [],
+  scopeIsEmptyBaseline: true,
   origFrameUrl: "",
   ruinFrameUrl: "",
+  origFrameBitmap: null,
+  ruinFrameBitmap: null,
+  hasCrtFramePainted: false,
+  crtFrameReqSeq: 0,
+  _needsDeferredCrtRefresh: false,
   holdingOriginal: false,
   saveModalTargetKind: "audio"
 };
@@ -212,7 +231,6 @@ function t(path, fallback = "") {
   return cur;
 }
 
-// Step 6.3: Top-Centered Singleton Click-Through Toast (2s reset, zero stacking, pointer-events: none)
 let toastTimer = null;
 function showToast(msg) {
   if (!msg) return;
@@ -288,8 +306,14 @@ function formatRenderStageText(st) {
   return "";
 }
 
+function syncReverseButtonsUi() {
+  const on = Boolean(state.reverseAudio);
+  if ($("toggleReverse")) $("toggleReverse").classList.toggle("on", on);
+  if ($("toggleReversePro")) $("toggleReversePro").classList.toggle("on", on);
+}
+
 // ============================================================================
-// Generation-Token Guarded Preview Lifecycle & Media Handle Unloading (Step 4)
+// Generation-Token Guarded Preview Lifecycle & Dual-Monitor CRT Standby Sync
 // ============================================================================
 
 function bumpClientPreviewGen() {
@@ -321,7 +345,7 @@ function syncPreviewButtonsUi() {
   const shredBusy = state.isShredPreviewLoading || state.isShredDynamicPlaying;
   const btnShred = $("btnShredPreview3s");
   if (btnShred) {
-    btnShred.textContent = shredBusy ? t("app.stop_btn_short") : t("app.preview_btn_full");
+    btnShred.textContent = shredBusy ? t("app.stop_btn_short") : t("app.preview_btn_short");
     btnShred.classList.toggle("active-playing", shredBusy);
   }
 
@@ -336,6 +360,175 @@ function syncPreviewButtonsUi() {
   }
 }
 
+function releaseBitmapSafely(oldBmp) {
+  if (
+    oldBmp &&
+    oldBmp !== state.origFrameBitmap &&
+    oldBmp !== state.ruinFrameBitmap &&
+    typeof oldBmp.close === "function"
+  ) {
+    try { oldBmp.close(); } catch (_) {}
+  }
+}
+
+let lastThumbBlobUrl = "";
+
+function setRamThumbOnHiddenImg(blob) {
+  const img = $("videoPreviewImg");
+  if (!img || !blob) return;
+  try {
+    const nextObjUrl = URL.createObjectURL(blob);
+    if (lastThumbBlobUrl) URL.revokeObjectURL(lastThumbBlobUrl);
+    lastThumbBlobUrl = nextObjUrl;
+    img.src = nextObjUrl;
+  } catch (_) {}
+}
+
+function clearCrtRamBitmaps() {
+  const b1 = state.origFrameBitmap;
+  const b2 = state.ruinFrameBitmap;
+  state.origFrameBitmap = null;
+  state.ruinFrameBitmap = null;
+  state.hasCrtFramePainted = false;
+  state._needsDeferredCrtRefresh = false;
+  if (b1 && typeof b1.close === "function") { try { b1.close(); } catch (_) {} }
+  if (b2 && b2 !== b1 && typeof b2.close === "function") { try { b2.close(); } catch (_) {} }
+  if (lastThumbBlobUrl) {
+    try { URL.revokeObjectURL(lastThumbBlobUrl); } catch (_) {}
+    lastThumbBlobUrl = "";
+  }
+  const cv = $("crtStaticCanvas");
+  if (cv) {
+    const ctx = cv.getContext("2d");
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    cv.classList.add("hidden");
+  }
+}
+
+async function decodeUrlToRamBitmap(url, updateThumbImg = false) {
+  if (!url) return null;
+  try {
+    const bust = url.includes("?") ? `${url}&r=${Date.now()}` : `${url}?r=${Date.now()}`;
+    const resp = await fetch(bust, { cache: "no-store" });
+    if (!resp.ok) return null;
+    const blob = await resp.blob();
+    if (!blob || blob.size < 32) return null;
+    if (updateThumbImg) setRamThumbOnHiddenImg(blob);
+    if (typeof createImageBitmap === "function") {
+      return await createImageBitmap(blob);
+    }
+    return await new Promise((resolve) => {
+      const objUrl = URL.createObjectURL(blob);
+      const im = new Image();
+      im.onload = () => resolve(im);
+      im.onerror = () => { URL.revokeObjectURL(objUrl); resolve(null); };
+      im.src = objUrl;
+    });
+  } catch (_) {
+    return null;
+  }
+}
+
+/**
+ * Paint resident CRT static `<canvas>` from in-memory RAM bitmap (immune to `/temp/` cleanup!).
+ * Strictly guards `canvas.width` / `canvas.height` assignment so canvas is never silently wiped.
+ */
+function paintCrtStaticCanvas() {
+  const cv = $("crtStaticCanvas");
+  if (!cv) return false;
+  const hasVideoClip = Boolean(state.currentFile && state.currentFile.has_video);
+  const bmp = state.holdingOriginal
+    ? (state.origFrameBitmap || state.ruinFrameBitmap)
+    : (state.ruinFrameBitmap || state.origFrameBitmap);
+
+  if (!hasVideoClip || !bmp) {
+    state.hasCrtFramePainted = false;
+    return false;
+  }
+
+  // Ensure canvas is visible BEFORE measuring rect so targetW/targetH are never 0
+  cv.classList.remove("hidden");
+
+  const screen = $("crtPreviewScreen");
+  const rect = (screen && screen.getBoundingClientRect()) || cv.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  const targetW = Math.max(64, Math.round((rect.width || 318) * dpr));
+  const targetH = Math.max(36, Math.round((rect.height || 150) * dpr));
+
+  // Requirement 2: ONLY mutate `.width` / `.height` when pixel dimensions actually change!
+  if (cv.width !== targetW || cv.height !== targetH) {
+    cv.width = targetW;
+    cv.height = targetH;
+  }
+
+  const ctx = cv.getContext("2d");
+  ctx.save();
+  ctx.fillStyle = "#07080A";
+  ctx.fillRect(0, 0, cv.width, cv.height);
+
+  const sw = bmp.width || bmp.naturalWidth || 320;
+  const sh = bmp.height || bmp.naturalHeight || 180;
+  const scale = Math.min(cv.width / sw, cv.height / sh);
+  let dw = sw * scale;
+  const dh = sh * scale;
+
+  if (!state.holdingOriginal && (state._awaitingFrameRender || !state.ruinFrameBitmap)) {
+    const v = state.videoParams;
+    if (isAnyVideoDirty(v)) {
+      const sat = v.saturation >= 0 ? (1 + 1.85 * (v.saturation / 100)) : Math.max(0, 1 + v.saturation / 100);
+      const con = 1 + 1.25 * (v.contrast_burn / 100);
+      const blurPx = (v.blur / 100) * 3.8;
+      const hueDeg = (v.alien_hue / 100) * 300;
+      const inv = v.cursed_invert ? 1 : 0;
+      ctx.filter = `saturate(${sat.toFixed(2)}) contrast(${con.toFixed(2)}) blur(${blurPx.toFixed(1)}px) hue-rotate(${hueDeg.toFixed(0)}deg) invert(${inv})`;
+      dw = Math.min(cv.width, dw * (1 + (v.wide_stretch / 100) * 0.45));
+    } else {
+      ctx.filter = "none";
+    }
+  } else {
+    ctx.filter = "none";
+  }
+
+  const dx = (cv.width - dw) * 0.5;
+  const dy = (cv.height - dh) * 0.5;
+  ctx.drawImage(bmp, dx, dy, dw, dh);
+  ctx.restore();
+
+  state.hasCrtFramePainted = true;
+  return true;
+}
+
+function syncCrtMonitorStandbyState() {
+  const standby = $("crtStandbyScreen");
+  const standbyTxt = $("crtStandbyText");
+  const cv = $("crtStaticCanvas");
+  if (!standby || !standbyTxt || !cv) return;
+
+  const isPureAudio = Boolean(state.currentFile && state.currentFile.kind === "audio");
+  const hasVideoClip = Boolean(state.currentFile && state.currentFile.has_video);
+  const hasRamFrame = Boolean(state.origFrameBitmap || state.ruinFrameBitmap);
+
+  if (isPureAudio) {
+    standbyTxt.textContent = t("app.no_video_signal", "NO VIDEO SIGNAL // AUDIO ONLY");
+    standby.classList.remove("hidden");
+    cv.classList.add("hidden");
+  } else if (!hasVideoClip) {
+    standbyTxt.textContent = t("alchemy.standby_status", "STANDBY // AWAITING SIGNAL");
+    standby.classList.remove("hidden");
+    cv.classList.add("hidden");
+  } else if (hasRamFrame) {
+    // Resident static canvas is ALWAYS visible whenever a video clip has a RAM frame!
+    standby.classList.add("hidden");
+    cv.classList.remove("hidden");
+    paintCrtStaticCanvas();
+  } else if (state.isShredDynamicPlaying) {
+    standby.classList.add("hidden");
+  } else {
+    standbyTxt.textContent = t("app.probing_fmt", "SIGNAL LOCKED...").replace("{name}", state.currentFile.filename || "VIDEO");
+    standby.classList.remove("hidden");
+  }
+}
+
 function stopAudioPreviewLocal() {
   unloadMediaElement($("previewAudioEl"));
   state.isAudioPreviewLoading = false;
@@ -345,16 +538,48 @@ function stopAudioPreviewLocal() {
   drawOscilloscope(0);
 }
 
-function stopShredDynamicLocal() {
+let shredWatchdogTimer = null;
+
+function hideCrtDynamicVideoOnly() {
+  clearTimeout(shredWatchdogTimer);
   const v1 = $("shredPreviewVideo");
   const v2 = $("shredOrigVideo");
-  unloadMediaElement(v1);
-  unloadMediaElement(v2);
-  v1.classList.add("hidden");
-  v2.classList.add("hidden");
-  $("videoPreviewImg").classList.remove("hidden");
+  if (v1) {
+    v1.classList.remove("vid-active");
+    v1.classList.add("hidden");
+    unloadMediaElement(v1);
+  }
+  if (v2) {
+    v2.classList.remove("vid-active");
+    v2.classList.add("hidden");
+    unloadMediaElement(v2);
+  }
   state.isShredPreviewLoading = false;
   state.isShredDynamicPlaying = false;
+}
+
+function ensureCrtStaticVisible(fetchIfEmpty = false) {
+  hideCrtDynamicVideoOnly();
+  if (state.currentFile && state.currentFile.has_video) {
+    const painted = paintCrtStaticCanvas();
+    if (!painted && fetchIfEmpty && state.uiMode === "pro") {
+      refreshVideoReferenceAndPreview();
+    } else if (state._needsDeferredCrtRefresh && state.uiMode === "pro") {
+      state._needsDeferredCrtRefresh = false;
+      scheduleVideoFramePreview(true);
+    }
+  }
+  syncCrtMonitorStandbyState();
+  syncPreviewButtonsUi();
+}
+
+function restoreStaticCrtPreview(ensureFrameIfMissing = false) {
+  ensureCrtStaticVisible(ensureFrameIfMissing);
+}
+
+function stopShredDynamicLocal() {
+  hideCrtDynamicVideoOnly();
+  syncCrtMonitorStandbyState();
   syncPreviewButtonsUi();
 }
 
@@ -370,7 +595,7 @@ function closeNormalPreviewLocal() {
 
 async function stopShredDynamicPreview(cleanBackend = true) {
   bumpClientPreviewGen();
-  stopShredDynamicLocal();
+  ensureCrtStaticVisible(true);
   if (cleanBackend && window.pywebview && window.pywebview.api) {
     await window.pywebview.api.cancel_all_previews();
   }
@@ -384,27 +609,41 @@ async function closeNormalPreviewModal(cleanBackend = true) {
   if (cleanBackend && window.pywebview && window.pywebview.api) {
     await window.pywebview.api.cancel_all_previews();
   }
+  // Explicitly guarantee CRT `<video>` is display:none and resident static Canvas is painted!
+  ensureCrtStaticVisible(true);
 }
 
 async function stopAllPreviews(cleanBackend = true) {
   bumpClientPreviewGen();
   clearTimeout(videoDebounceTimer);
   stopAudioPreviewLocal();
-  stopShredDynamicLocal();
+  hideCrtDynamicVideoOnly();
   closeNormalPreviewLocal();
   if (cleanBackend && window.pywebview && window.pywebview.api) {
     await window.pywebview.api.cancel_all_previews();
   }
+  ensureCrtStaticVisible(false);
 }
 
 // ============================================================================
-// Theme, Scanline, & Global Normal (460x700) / Pro (760x700) Layout Sync
+// Appearance & Global Normal (460x700) / Pro Dual-Monitor (820x720) Sync
 // ============================================================================
 
 function applyAppearance() {
-  document.documentElement.dataset.theme = state.settings.theme || "obsidian";
+  state.settings.theme = normalizeThemeId(state.settings.theme);
+  document.documentElement.dataset.theme = state.settings.theme;
   document.documentElement.dataset.scanline = state.settings.scanline || "light";
   document.documentElement.lang = state.settings.language || "en";
+
+  if ($("btnTopThemeObsidian")) {
+    $("btnTopThemeObsidian").classList.toggle("active", state.settings.theme === "obsidian");
+  }
+  if ($("btnTopThemeSilver")) {
+    $("btnTopThemeSilver").classList.toggle("active", state.settings.theme === "silver");
+  }
+  if ($("cfgThemeSelect")) {
+    $("cfgThemeSelect").value = state.settings.theme;
+  }
 
   $("sfxIconUse").setAttribute("href", state.settings.ui_sfx ? "#ico-vol-on" : "#ico-vol-off");
 
@@ -426,9 +665,9 @@ async function syncLayoutMode(resizeWindow = true) {
   $("btnGlobalNormal").classList.toggle("active", !isPro);
   $("btnGlobalPro").classList.toggle("active", isPro);
 
-  // Step 3.1: Unified brand `CRUSTY LAB v2.1` across all 7 languages
-  document.title = "CRUSTY LAB v2.1";
-  $("brandTitleText").textContent = "CRUSTY LAB v2.1";
+  // Unified brand `CRUSTY LAB v2.2` across all 7 languages
+  document.title = "CRUSTY LAB v2.2";
+  $("brandTitleText").textContent = "CRUSTY LAB v2.2";
   if (isPro && state.activeDomain === "audio") {
     $("brandVerText").textContent = t("app.pro_sub_audio", "· AUDIO LAB");
   } else if (isPro && state.activeDomain === "video") {
@@ -437,28 +676,40 @@ async function syncLayoutMode(resizeWindow = true) {
     $("brandVerText").textContent = "";
   }
 
-  $("paneAudio").classList.toggle("hidden", state.activeDomain !== "audio");
-  $("paneVideo").classList.toggle("hidden", state.activeDomain !== "video");
   $("tabDomainAudio").classList.toggle("active", state.activeDomain === "audio");
   $("tabDomainVideo").classList.toggle("active", state.activeDomain === "video");
 
-  $("viewAudioPresets").classList.toggle("hidden", isPro);
-  $("viewAudioLab").classList.toggle("hidden", !isPro);
-  $("audioSubmodeChip").textContent = isPro ? t("app.mode_audio_lab") : t("app.mode_presets");
+  if (isPro) {
+    // Pro Mode: Left Dual-Monitor permanently visible; Right Column switches AUDIO / VIDEO compartments
+    $("paneAudio").classList.add("hidden");
+    $("paneVideo").classList.add("hidden");
+    $("proStudioShell").classList.remove("hidden");
+    $("viewAudioLab").classList.toggle("hidden", state.activeDomain !== "audio");
+    $("viewVideoShredder").classList.toggle("hidden", state.activeDomain !== "video");
+  } else {
+    $("proStudioShell").classList.add("hidden");
+    $("paneAudio").classList.toggle("hidden", state.activeDomain !== "audio");
+    $("paneVideo").classList.toggle("hidden", state.activeDomain !== "video");
+    $("viewAudioPresets").classList.remove("hidden");
+    $("viewVideoQuick").classList.remove("hidden");
+  }
 
-  $("viewVideoQuick").classList.toggle("hidden", isPro);
-  $("viewVideoShredder").classList.toggle("hidden", !isPro);
-  $("videoSubmodeChip").textContent = isPro ? t("app.mode_shredder") : t("app.mode_quick_ruin");
-  $("btnQuickVideoRandom").classList.toggle("hidden", isPro);
+  $("audioSubmodeChip").textContent = t("app.mode_presets");
+  $("videoSubmodeChip").textContent = t("app.mode_quick_ruin");
+  if ($("proVideoRackTitle")) $("proVideoRackTitle").textContent = t("app.mode_shredder");
 
   const isPureAudio = Boolean(state.currentFile && state.currentFile.kind === "audio");
   $("pureAudioVeil").classList.toggle("hidden", !isPureAudio);
+  if ($("proPureAudioVeil")) $("proPureAudioVeil").classList.toggle("hidden", !isPureAudio);
+  syncCrtMonitorStandbyState();
+
   if (state.activeDomain === "video" && isPureAudio) {
     setMascotState("pure_audio_notice");
   } else if (state.currentMascotState && state.currentMascotState.key === "pure_audio_notice") {
     setMascotState(state.currentFile ? (state.currentFile.kind === "audio" ? "loaded_audio" : "loaded_video") : "idle");
   }
 
+  syncReverseButtonsUi();
   refreshBuffsAndMeter();
   syncPreviewButtonsUi();
 
@@ -466,15 +717,15 @@ async function syncLayoutMode(resizeWindow = true) {
     await window.pywebview.api.set_window_expanded(isPro);
   }
 
-  if (isPro && state.activeDomain === "audio") {
-    drawOscilloscope();
-  } else if (isPro && state.activeDomain === "video") {
+  // Always keep both monitors live & up to date in Pro Dual-Monitor view!
+  drawOscilloscope();
+  if (isPro && state.currentFile && state.currentFile.has_video) {
     refreshVideoReferenceAndPreview();
   }
 }
 
 // ============================================================================
-// Reusable Hardware Slider Builder (100% Free Drag, Never Locked in Frontend!)
+// Reusable Hardware Slider Builder + Serendipity Brackets `[ · ]` & Red Rails
 // ============================================================================
 
 const sliderRegistry = [];
@@ -488,6 +739,7 @@ function buildSliderGroup(containerId, specs, targetObj, onChange) {
     if (sp.type === "bool") {
       const row = document.createElement("div");
       row.className = "hw-bool-row";
+      row.dataset.paramRow = sp.key;
       const lbl = document.createElement("span");
       lbl.className = "hw-slider-label";
       lbl.textContent = t(sp.labelKey);
@@ -507,6 +759,8 @@ function buildSliderGroup(containerId, specs, targetObj, onChange) {
       row.appendChild(tog);
       host.appendChild(row);
       sliderRegistry.push({
+        key: sp.key,
+        el: row,
         sync: () => {
           lbl.textContent = t(sp.labelKey);
           tog.classList.toggle("on", Boolean(targetObj[sp.key]));
@@ -517,6 +771,7 @@ function buildSliderGroup(containerId, specs, targetObj, onChange) {
 
     const wrap = document.createElement("div");
     wrap.className = "hw-slider-item";
+    wrap.dataset.paramRow = sp.key;
 
     const top = document.createElement("div");
     top.className = "hw-slider-top";
@@ -529,6 +784,9 @@ function buildSliderGroup(containerId, specs, targetObj, onChange) {
     const ctrls = document.createElement("div");
     ctrls.className = "hw-slider-controls";
 
+    const stage = document.createElement("div");
+    stage.className = "hw-range-stage";
+
     const range = document.createElement("input");
     range.type = "range";
     range.className = "hw-range";
@@ -537,6 +795,15 @@ function buildSliderGroup(containerId, specs, targetObj, onChange) {
     range.max = String(sp.max);
     range.step = String(sp.step);
     range.value = String(targetObj[sp.key]);
+
+    // Serendipity subtle amber bracket `[ · ]` — hidden (opacity:0) until a hidden reaction triggers!
+    const bracket = document.createElement("span");
+    bracket.className = "synergy-bracket";
+    bracket.setAttribute("aria-hidden", "true");
+    bracket.innerHTML = "<span>[</span><span>·]</span>";
+
+    stage.appendChild(range);
+    stage.appendChild(bracket);
 
     const box = document.createElement("input");
     box.type = "text";
@@ -551,6 +818,12 @@ function buildSliderGroup(containerId, specs, targetObj, onChange) {
       return `${sign}${s}${sp.unit}`;
     };
 
+    const updateThumbPctVar = (n) => {
+      const ratio = Math.max(0, Math.min(1, (n - sp.min) / Math.max(1e-6, sp.max - sp.min)));
+      const pct = (4 + ratio * 92).toFixed(1);
+      stage.style.setProperty("--thumb-pct", `${pct}%`);
+    };
+
     const commitVal = (rawNum, trigger = true, fromDrag = false) => {
       let n = Number(rawNum);
       if (Number.isNaN(n)) n = sp.def;
@@ -560,6 +833,7 @@ function buildSliderGroup(containerId, specs, targetObj, onChange) {
       targetObj[sp.key] = n;
       range.value = String(n);
       box.value = formatVal(n);
+      updateThumbPctVar(n);
 
       if (fromDrag) {
         const curRatio = (n - sp.min) / Math.max(1e-6, sp.max - sp.min);
@@ -573,6 +847,7 @@ function buildSliderGroup(containerId, specs, targetObj, onChange) {
     };
 
     box.value = formatVal(targetObj[sp.key]);
+    updateThumbPctVar(Number(targetObj[sp.key]));
     range.addEventListener("input", () => commitVal(range.value, true, true));
 
     box.addEventListener("focus", () => box.select());
@@ -600,18 +875,35 @@ function buildSliderGroup(containerId, specs, targetObj, onChange) {
     lbl.addEventListener("dblclick", resetOne);
     range.addEventListener("dblclick", resetOne);
 
-    ctrls.appendChild(range);
+    ctrls.appendChild(stage);
     ctrls.appendChild(box);
     wrap.appendChild(top);
     wrap.appendChild(ctrls);
     host.appendChild(wrap);
 
     sliderRegistry.push({
+      key: sp.key,
+      el: wrap,
       sync: () => {
         lbl.textContent = t(sp.labelKey);
         commitVal(targetObj[sp.key], false, false);
       }
     });
+  });
+}
+
+function clearAllSliderHighlights(scopeEl = null) {
+  if (scopeEl) {
+    scopeEl.querySelectorAll(".synergy-hit, .charred-conflict").forEach((el) => {
+      el.classList.remove("synergy-hit", "charred-conflict");
+    });
+    return;
+  }
+  sliderRegistry.forEach((item) => {
+    item.el.classList.remove("synergy-hit", "charred-conflict");
+  });
+  document.querySelectorAll(".synergy-hit, .charred-conflict").forEach((el) => {
+    el.classList.remove("synergy-hit", "charred-conflict");
   });
 }
 
@@ -622,7 +914,6 @@ function syncAllSliders() {
 function initAllSliders() {
   sliderRegistry.length = 0;
 
-  // Audio Lab Primary (4 Core Sliders)
   buildSliderGroup(
     "audioPrimarySliders",
     [
@@ -635,7 +926,6 @@ function initAllSliders() {
     onAudioLabUserEdit
   );
 
-  // Audio Lab Advanced (7 Controls including Lowpass 250 ~ 20000 Hz, Default Collapsed)
   buildSliderGroup(
     "audioAdvSliders",
     [
@@ -651,7 +941,6 @@ function initAllSliders() {
     onAudioLabUserEdit
   );
 
-  // Video Pro Shredder Primary (Step 6.2: 4 Core Physical Sliders)
   buildSliderGroup(
     "videoPrimarySliders",
     [
@@ -664,7 +953,6 @@ function initAllSliders() {
     onVideoSliderUserEdit
   );
 
-  // Video Pro Shredder Advanced (Step 6.2: 6 Advanced Controls inside Collapsible Drawer)
   buildSliderGroup(
     "videoAdvSliders",
     [
@@ -681,7 +969,7 @@ function initAllSliders() {
 }
 
 // ============================================================================
-// State Predicates, Preset <-> Slider Bidirectional Sync (Step 2.3), & Badges
+// State Predicates, Preset <-> Slider Bidirectional Sync, & Badges
 // ============================================================================
 
 function isAudioLabDirty(a = state.audioLab) {
@@ -796,7 +1084,7 @@ function applyBuiltinVideoPreset(presetId) {
   syncAllSliders();
   renderVideoPresetsAndVault();
   refreshBuffsAndMeter();
-  if (state.uiMode === "pro" && state.activeDomain === "video") {
+  if (state.uiMode === "pro") {
     scheduleVideoFramePreview(true);
   }
 }
@@ -814,7 +1102,6 @@ function onAudioLabUserEdit() {
   refreshBuffsAndMeter();
 }
 
-// Step 2.3: Manual drag/toggle in Pro Video clears `activeVideoPreset` -> expands individual parameter capsules!
 function onVideoSliderUserEdit() {
   if (state.isShredDynamicPlaying || state.isShredPreviewLoading) {
     stopShredDynamicPreview(true);
@@ -898,7 +1185,7 @@ function renderVideoPresetsAndVault() {
           syncAllSliders();
           renderVideoPresetsAndVault();
           refreshBuffsAndMeter();
-          if (state.uiMode === "pro" && state.activeDomain === "video") {
+          if (state.uiMode === "pro") {
             scheduleVideoFramePreview(true);
           }
         } else {
@@ -968,7 +1255,7 @@ function renderVaultList(kind) {
         }
         syncAllSliders();
         renderVideoPresetsAndVault();
-        if (state.uiMode === "pro" && state.activeDomain === "video") {
+        if (state.uiMode === "pro") {
           scheduleVideoFramePreview(true);
         }
       }
@@ -985,7 +1272,17 @@ function renderVaultList(kind) {
     copyBtn.addEventListener("click", async (e) => {
       e.stopPropagation();
       playClickSfx();
-      await window.pywebview.api.copy_recipe_share_code(kind, rec.name, rec.params);
+      if (window.CrustyAlchemy) {
+        const tempSt = kind === "audio"
+          ? { audioSource: "lab", audioLab: rec.params, videoParams: DEFAULT_VIDEO_PARAMS }
+          : { audioSource: "none", audioLab: state.defaults.audio_lab, videoParams: upgradeLegacyVideoParams(rec.params) };
+        const enc = window.CrustyAlchemy.encodeCrusty3(tempSt);
+        const shareStr = window.CrustyAlchemy.formatShareCopyText(enc, "meme", { levelTitle: rec.name });
+        state.currentLoadedCode = enc.shortCode;
+        await window.pywebview.api.copy_text_to_clipboard(shareStr);
+      } else {
+        await window.pywebview.api.copy_recipe_share_code(kind, rec.name, rec.params);
+      }
       showToast(t("warnings.code_copied"));
     });
 
@@ -1022,22 +1319,18 @@ function renderVaultList(kind) {
 }
 
 // ============================================================================
-// Active Buff Capsules (Preset Mode vs Expanded Custom Params) & Meter
+// Active Buff Capsules & 60fps Geiger Instrument Cockpit (Step 4)
 // ============================================================================
 
 function collectActiveBuffs() {
   const buffs = [];
-  let score = 0;
   let hasAudioBuff = false;
   let hasVideoBuff = false;
 
   // 1. Audio Buff
   if (state.audioSource === "lab" && isAudioLabDirty()) {
     hasAudioBuff = true;
-    const g = Math.max(0, state.audioLab.gain);
-    const b = Math.max(0, state.audioLab.bass);
     const aCount = Math.max(1, countActiveAudioAll(state.audioLab));
-    score += g * 1.1 + b * 0.8 + state.audioLab.crush * 0.45 + (state.audioLab.phase_flip ? 18 : 12);
     if (Math.abs(state.audioLab.speed - 1.0) > 0.005) hasVideoBuff = true;
     const aSummary = t("app.buff_audio_lab_fmt", `${t("app.mode_audio_lab")} ({n})`).replace("{n}", String(aCount));
     buffs.push({
@@ -1053,7 +1346,6 @@ function collectActiveBuffs() {
     const rec = (state.recipes.audio || []).find((r) => r.id === state.selectedCustomAudioId);
     if (rec) {
       hasAudioBuff = true;
-      score += 48;
       buffs.push({
         label: `🧪 ${rec.name}`,
         remove: () => {
@@ -1069,7 +1361,6 @@ function collectActiveBuffs() {
     const p = state.presets.find((x) => x.id === state.selectedPresetId);
     if (p) {
       hasAudioBuff = true;
-      score += p.danger;
       if (p.has_sync_vf) hasVideoBuff = true;
       buffs.push({
         label: `🔊 ${t(`presets.${state.selectedPresetId}`)}`,
@@ -1085,26 +1376,23 @@ function collectActiveBuffs() {
   if (state.reverseAudio) {
     hasAudioBuff = true;
     if (state.reverseVideoSync) hasVideoBuff = true;
-    score += 16;
     const revLbl = state.reverseVideoSync ? t("app.buff_reverse_av") : t("app.buff_reverse_audio");
     buffs.push({
       label: `🔄 ${revLbl}`,
       remove: () => {
         state.reverseAudio = false;
-        $("toggleReverse").classList.remove("on");
+        syncReverseButtonsUi();
       }
     });
   }
 
-  // 2. Video Buffs (100% visible across BOTH Normal & Pro Mode — zero ghost buffs!)
+  // 2. Video Buffs
   const isPureAudio = Boolean(state.currentFile && state.currentFile.kind === "audio");
   if (!isPureAudio && isAnyVideoDirty()) {
     const v = state.videoParams;
     hasVideoBuff = true;
 
     if (state.activeVideoPreset && state.activeVideoPresetKind === "builtin") {
-      const vp = state.videoPresets.find((x) => x.id === state.activeVideoPreset);
-      score += vp ? vp.danger : 40;
       const pName = t(`quick_presets.${state.activeVideoPreset}`, state.activeVideoPreset);
       buffs.push({
         label: `📺 ${t("app.buff_video_preset_fmt").replace("{name}", pName)}`,
@@ -1117,7 +1405,6 @@ function collectActiveBuffs() {
         }
       });
     } else if (state.activeVideoPreset && state.activeVideoPresetKind === "custom") {
-      score += 52;
       buffs.push({
         label: `🧪 ${t("app.buff_custom_recipe_fmt").replace("{name}", state.activeVideoPreset)}`,
         remove: () => {
@@ -1129,12 +1416,7 @@ function collectActiveBuffs() {
         }
       });
     } else {
-      // Step 4.1: Symmetric single localized summary capsule (never dump raw English parameter keys into footer!)
       const vActiveCount = Math.max(1, countActiveVideoAll(v));
-      score +=
-        Math.abs(v.saturation) * 0.25 +
-        (v.contrast_burn + v.pixelate + v.fps_drop + v.bitrate_starve + v.blur + v.wide_stretch + v.alien_hue + v.rgb_glitch) * 0.28 +
-        (v.cursed_invert ? 14 : 0);
       const vSummary = t("app.buff_video_lab_fmt", "VIDEO LAB ({n})").replace("{n}", String(vActiveCount));
       buffs.push({
         label: `📺 ${vSummary}`,
@@ -1149,13 +1431,81 @@ function collectActiveBuffs() {
     }
   }
 
-  return { buffs, score, hasAudioBuff, hasVideoBuff };
+  return { buffs, hasAudioBuff, hasVideoBuff };
+}
+
+function updateGeigerCockpitAndLaunchUi(alch) {
+  const cockpit = $("geigerCockpit");
+  if (!cockpit) return;
+
+  const lv = alch.level || 0;
+  const isOmega = lv === 7 && !alch.isCharred;
+  const hasSynergy = alch.reactions.length > 0 && !alch.isCharred;
+
+  cockpit.classList.toggle("is-charred", Boolean(alch.isCharred));
+  cockpit.classList.toggle("is-omega", isOmega);
+  cockpit.classList.toggle("wall-jitter", Boolean(alch.wallJitter));
+  cockpit.classList.toggle("has-synergy", hasSynergy);
+
+  $("geigerLvNum").textContent = alch.isCharred ? "ERR" : `LV.${lv}`;
+  $("geigerLvSub").textContent = alch.isCharred
+    ? t("app.cockpit_charred", "CHARRED")
+    : (alch.levelCode || "INNOCENT").split("·")[0].trim();
+
+  // 7-Cell Hardware LED Ladder (1 2 3 | 4 5 6 | Ω)
+  document.querySelectorAll("#geigerLedRack .geiger-led-cell").forEach((cell) => {
+    const idx = Number(cell.dataset.lv);
+    const lit = idx <= lv;
+    cell.classList.toggle("lit", lit);
+    cell.classList.toggle("high-tier", lit && idx >= 4 && idx <= 6);
+  });
+
+  // Clean Single-Line Dot-Matrix Signal Status Screen (Strictly ZERO empty slots & ZERO 'x1.4' numbers!)
+  let dotLine = "";
+  if (alch.isCharred) {
+    dotLine = t("alchemy.charred_hint", "CHARRED // PULL BACK RED SLIDERS");
+  } else if (alch.reactions.length > 0) {
+    const names = alch.reactions.map((id) => t(`alchemy.reactions.${id}`, id));
+    dotLine = `★ ${names.join("  ·  ")}`;
+  } else if (alch.wallJitter) {
+    dotLine = t("alchemy.wall_hint", "LV.3 CEILING // MIX A+V OR FIND SYNERGY");
+  } else if (lv === 0) {
+    dotLine = t("alchemy.standby_status", "STANDBY // AWAITING SIGNAL");
+  } else {
+    dotLine = t(`levels.lv${lv}`, `LV.${lv} ${alch.levelCode || ""}`);
+  }
+  $("geigerDotText").textContent = dotLine;
+
+  // Analog CLARITY / CHARRED Needle Gauge
+  const burnRatio = Math.max(0, Math.min(1, 1.0 - alch.integrity));
+  const needlePct = lv === 0 ? 8 : Math.round(10 + burnRatio * 84);
+  if ($("clarityNeedle")) {
+    $("clarityNeedle").style.left = `${needlePct}%`;
+  }
+
+  // Serendipity Amber Thumb Brackets `[ · ]` & CHARRED Red Conflict Slider Rails
+  if (lv === 0) {
+    clearAllSliderHighlights();
+  } else {
+    sliderRegistry.forEach((item) => {
+      const syn = !alch.isCharred && alch.synergyParams.includes(item.key);
+      const conf = alch.isCharred && alch.conflictParams.includes(item.key);
+      item.el.classList.toggle("synergy-hit", syn);
+      item.el.classList.toggle("charred-conflict", conf);
+    });
+  }
+
+  // Bottom Launch Button Evolution (`SEAL SPECIMEN` at LV.7!)
+  if (!state.isRendering) {
+    $("btnDetonate").classList.toggle("omega-seal-mode", isOmega);
+    $("lblLaunchBtn").textContent = isOmega ? t("app.seal_specimen_btn", "SEAL SPECIMEN") : t("app.launch_btn", "DETONATE");
+  }
 }
 
 function refreshBuffsAndMeter() {
   updateAdvancedDrawerBadges();
 
-  const { buffs, score } = collectActiveBuffs();
+  const { buffs } = collectActiveBuffs();
   const host = $("buffCapsules");
   host.innerHTML = "";
 
@@ -1190,25 +1540,15 @@ function refreshBuffsAndMeter() {
     });
   }
 
-  let lv = 0;
-  if (score <= 0) lv = 0;
-  else if (score < 26) lv = 1;
-  else if (score < 48) lv = 2;
-  else if (score < 72) lv = 3;
-  else if (score < 95) lv = 4;
-  else lv = 5;
-
-  $("meterLabelText").textContent = t(`levels.lv${lv}`);
-  const segs = document.querySelectorAll("#meterSegments span");
-  segs.forEach((seg, idx) => {
-    const lit = idx < lv;
-    seg.classList.toggle("lit", lit);
-    seg.classList.toggle("max-hot", lv === 5 && lit);
-  });
+  const alch = window.CrustyAlchemy
+    ? window.CrustyAlchemy.evaluateAlchemy(state)
+    : { level: buffs.length ? 2 : 0, levelCode: "REPOSTED", isCharred: false, wallJitter: false, integrity: 1.0, reactions: [], synergyParams: [], conflictParams: [] };
+  state.lastAlchemy = alch;
+  updateGeigerCockpitAndLaunchUi(alch);
 }
 
 // ============================================================================
-// Audio Lab Oscilloscope & All 3 Abortable Previews (`previewGen` Guarded)
+// Audio Oscilloscope & All 3 Abortable Previews (`previewGen` Guarded)
 // ============================================================================
 
 function drawOscilloscope(animPhase = 0) {
@@ -1244,7 +1584,6 @@ function drawOscilloscope(animPhase = 0) {
   state.scopeIsEmptyBaseline = isEmptyIdle;
 
   if (isEmptyIdle) {
-    // Step 4.3: Clean static horizontal baseline in empty state (zero leftover waveform curve from previous file!)
     ctx.strokeStyle = "rgba(244, 245, 247, 0.45)";
     ctx.lineWidth = 1.5;
     ctx.beginPath();
@@ -1257,7 +1596,7 @@ function drawOscilloscope(animPhase = 0) {
   const gainDrive = Math.pow(10, (a.gain + Math.max(0, a.bass) * 0.45) / 36);
   const crushSteps = a.crush > 2 ? Math.max(3, Math.round(18 - a.crush * 0.15)) : 0;
 
-  ctx.strokeStyle = "#F4F5F7";
+  ctx.strokeStyle = "#F5B841";
   ctx.lineWidth = 1.65;
   ctx.beginPath();
 
@@ -1304,17 +1643,30 @@ function startScopeLoop() {
   scopeRaf = requestAnimationFrame(step);
 }
 
-// 1. Audio-Only 3s WAV Preview (Click-to-Cancel during generation OR playback!)
 async function toggleAudioOnlyPreview3s(fromDockBtn = false) {
   const targetOrigin = fromDockBtn ? "dock" : "lab";
   if ((state.isAudioPreviewLoading || state.isAudioPreviewPlaying) && state.audioPreviewOrigin === targetOrigin) {
     playClickSfx();
-    await stopAllPreviews(true);
+    bumpClientPreviewGen();
+    stopAudioPreviewLocal();
+    if (window.pywebview && window.pywebview.api) {
+      await window.pywebview.api.cancel_all_previews();
+    }
+    ensureCrtStaticVisible(true);
     return;
   }
 
   playClickSfx();
-  await stopAllPreviews(false);
+  // Decoupled from CRT static canvas: stop only audio / combo modal / CRT dynamic <video> if active
+  if (state._awaitingFrameRender) state._needsDeferredCrtRefresh = true;
+  stopAudioPreviewLocal();
+  closeNormalPreviewLocal();
+  if (state.isShredDynamicPlaying || state.isShredPreviewLoading) {
+    hideCrtDynamicVideoOnly();
+  }
+  // Guarantee resident CRT static canvas remains visible & painted
+  paintCrtStaticCanvas();
+
   const myGen = bumpClientPreviewGen();
   state.isAudioPreviewLoading = true;
   state.audioPreviewOrigin = targetOrigin;
@@ -1328,11 +1680,13 @@ async function toggleAudioOnlyPreview3s(fromDockBtn = false) {
     state.isAudioPreviewLoading = false;
     if (res.timed_out) {
       stopAudioPreviewLocal();
+      ensureCrtStaticVisible(true);
       showToast(t("warnings.preview_timeout"));
       return;
     }
     if (!res.ok) {
       stopAudioPreviewLocal();
+      ensureCrtStaticVisible(true);
       if (res.error) showToast(res.error);
       return;
     }
@@ -1344,16 +1698,27 @@ async function toggleAudioOnlyPreview3s(fromDockBtn = false) {
     state.isAudioPreviewPlaying = true;
     state.audioPreviewOrigin = targetOrigin;
     syncPreviewButtonsUi();
-    if (!fromDockBtn) startScopeLoop();
+    startScopeLoop();
     await audioEl.play().catch(() => {});
+
+    // Audio WAV render is already done on backend; if a video slider frame render was deferred, complete it now!
+    if (state._needsDeferredCrtRefresh && state.uiMode === "pro") {
+      state._needsDeferredCrtRefresh = false;
+      scheduleVideoFramePreview(true);
+    }
   } catch (_) {
-    if (myGen === state.previewGen) stopAudioPreviewLocal();
+    if (myGen === state.previewGen) {
+      stopAudioPreviewLocal();
+      ensureCrtStaticVisible(true);
+    }
   }
 }
 
-$("previewAudioEl").addEventListener("ended", () => stopAudioPreviewLocal());
+$("previewAudioEl").addEventListener("ended", () => {
+  stopAudioPreviewLocal();
+  ensureCrtStaticVisible(false);
+});
 
-// 2. Bottom Dock 3s Preview (Normal `▶ 3s` & Pro `▶ COMBO PREVIEW 3s` — Click-to-Cancel!)
 async function handleNormalPreview3sClick() {
   const dockActive =
     ((state.isAudioPreviewLoading || state.isAudioPreviewPlaying) && state.audioPreviewOrigin === "dock") ||
@@ -1361,7 +1726,9 @@ async function handleNormalPreview3sClick() {
     state.isNormalPopoverOpen;
   if (dockActive) {
     playClickSfx();
-    await stopAllPreviews(true);
+    await closeNormalPreviewModal(true);
+    stopAudioPreviewLocal();
+    ensureCrtStaticVisible(true);
     return;
   }
 
@@ -1381,7 +1748,10 @@ async function handleNormalPreview3sClick() {
   }
 
   playClickSfx();
-  await stopAllPreviews(false);
+  if (state._awaitingFrameRender) state._needsDeferredCrtRefresh = true;
+  stopAudioPreviewLocal();
+  hideCrtDynamicVideoOnly();
+  paintCrtStaticCanvas();
   const myGen = bumpClientPreviewGen();
 
   const dispW = state.currentFile ? Number(state.currentFile.display_width || state.currentFile.width || 640) : 640;
@@ -1425,126 +1795,234 @@ async function handleNormalPreview3sClick() {
   }
 }
 
-// 3. Shredder Pro `▶ PREVIEW 3s` Muted Dynamic Loop (Click-to-Cancel during generation OR playback!)
 async function toggleShredDynamicPreview3s() {
   if (state.isShredPreviewLoading || state.isShredDynamicPlaying) {
     playClickSfx();
     await stopShredDynamicPreview(true);
+    restoreStaticCrtPreview(true);
+    return;
+  }
+  if (!state.currentFile) {
+    playClickSfx();
+    setMascotState("i18n_key", 0, "app.drop_main");
+    showToast(t("app.drop_main"));
+    return;
+  }
+  if (state.currentFile.kind === "audio" || !state.currentFile.has_video) {
+    playClickSfx();
+    showToast(t("app.no_video_signal"));
     return;
   }
 
   playClickSfx();
-  await stopAllPreviews(false);
+  // Stop any other active preview WITHOUT hiding the underlying static CRT preview image!
+  bumpClientPreviewGen();
+  clearTimeout(videoDebounceTimer);
+  stopAudioPreviewLocal();
+  closeNormalPreviewLocal();
+  restoreStaticCrtPreview(false);
+
   const myGen = bumpClientPreviewGen();
   state.isShredPreviewLoading = true;
   syncPreviewButtonsUi();
 
   try {
-    const res = await window.pywebview.api.preview_dynamic_3s(buildJobPayload(), false);
+    // Use the exact same proven `include_audio = true` MP4 pipeline as Bottom Dock 3s Preview
+    const res = await window.pywebview.api.preview_dynamic_3s(buildJobPayload(), true);
     if (myGen !== state.previewGen || !res || res.stale || res.cancelled) {
       return;
     }
-    state.isShredPreviewLoading = false;
     if (res.timed_out) {
-      stopShredDynamicLocal();
+      restoreStaticCrtPreview(true);
       showToast(t("warnings.preview_timeout"));
       return;
     }
-    if (!res.ok) {
-      stopShredDynamicLocal();
+    if (!res.ok || !res.url) {
+      restoreStaticCrtPreview(true);
       if (res.error) showToast(res.error);
       return;
     }
 
+    const vShred = $("shredPreviewVideo");
+    const mediaUrl = res.url.includes("?") ? `${res.url}&cb=${Date.now()}` : `${res.url}?cb=${Date.now()}`;
+
+    // Requirement 3: Keep <video> strictly `display: none` (.hidden) until real frames are decoded & playing!
+    // Resident `#crtStaticCanvas` underneath stays 100% visible the entire time.
+    vShred.classList.remove("vid-active");
+    vShred.classList.add("hidden");
+    vShred.muted = false;
+    vShred.volume = state.previewVolume;
+    vShred.src = mediaUrl;
+    vShred.load();
+
+    await new Promise((resolve, reject) => {
+      if (vShred.readyState >= 2) {
+        resolve();
+        return;
+      }
+      const timer = setTimeout(() => { cleanup(); reject(new Error("CRT video preload timeout")); }, 2500);
+      const onLoaded = () => { cleanup(); resolve(); };
+      const onErr = () => { cleanup(); reject(new Error("CRT video load error")); };
+      const cleanup = () => {
+        clearTimeout(timer);
+        vShred.removeEventListener("loadeddata", onLoaded);
+        vShred.removeEventListener("canplay", onLoaded);
+        vShred.removeEventListener("error", onErr);
+      };
+      vShred.addEventListener("loadeddata", onLoaded, { once: true });
+      vShred.addEventListener("canplay", onLoaded, { once: true });
+      vShred.addEventListener("error", onErr, { once: true });
+    });
+
+    if (myGen !== state.previewGen) {
+      hideCrtDynamicVideoOnly();
+      return;
+    }
+
+    // Unhide <video> strictly when readyState >= 2 & starting playback
+    if (!state.holdingOriginal) {
+      vShred.classList.remove("hidden");
+      vShred.classList.add("vid-active");
+    }
+
+    try {
+      await vShred.play();
+    } catch (_) {
+      if (myGen !== state.previewGen) {
+        hideCrtDynamicVideoOnly();
+        return;
+      }
+      vShred.muted = true;
+      await vShred.play();
+    }
+
+    if (myGen !== state.previewGen || vShred.readyState < 2 || vShred.videoWidth <= 0) {
+      ensureCrtStaticVisible(true);
+      return;
+    }
+
+    state.isShredPreviewLoading = false;
     state.isShredDynamicPlaying = true;
+    $("crtStandbyScreen").classList.add("hidden");
+    if (state.holdingOriginal) {
+      vShred.classList.remove("vid-active");
+      vShred.classList.add("hidden");
+    } else {
+      vShred.classList.remove("hidden");
+      vShred.classList.add("vid-active");
+    }
     syncPreviewButtonsUi();
 
-    const vShred = $("shredPreviewVideo");
-    const vOrig = $("shredOrigVideo");
-    vShred.src = res.url;
-    vOrig.src = res.orig_video_url;
-
-    const revealOnceReady = () => {
-      if (!state.isShredDynamicPlaying || myGen !== state.previewGen) return;
-      $("videoPreviewImg").classList.add("hidden");
-      vShred.classList.toggle("hidden", state.holdingOriginal);
-      vOrig.classList.toggle("hidden", !state.holdingOriginal);
-    };
-    vShred.addEventListener("loadeddata", revealOnceReady, { once: true });
-
-    await Promise.all([vShred.play().catch(() => {}), vOrig.play().catch(() => {})]);
-    if (vShred.readyState >= 2) revealOnceReady();
+    clearTimeout(shredWatchdogTimer);
+    shredWatchdogTimer = setTimeout(() => {
+      if (myGen === state.previewGen && (state.isShredDynamicPlaying || state.isShredPreviewLoading)) {
+        ensureCrtStaticVisible(true);
+      }
+    }, 4500);
   } catch (_) {
-    if (myGen === state.previewGen) stopShredDynamicLocal();
+    if (myGen === state.previewGen) {
+      ensureCrtStaticVisible(true);
+    }
   }
 }
 
+$("shredPreviewVideo").addEventListener("ended", () => {
+  restoreStaticCrtPreview(true);
+});
+
+$("shredPreviewVideo").addEventListener("error", () => {
+  const v = $("shredPreviewVideo");
+  if ((state.isShredPreviewLoading || state.isShredDynamicPlaying) && v && v.hasAttribute("src")) {
+    restoreStaticCrtPreview(true);
+  }
+});
+
 // ============================================================================
-// Video Shredder 0.3s Debounced Single-Frame Static Preview
+// Video CRT 0.26s Debounced Single-Frame Static Preview
 // ============================================================================
 
 let videoDebounceTimer = null;
 
 function applyInstantVideoCssFilter() {
-  if (state.isShredDynamicPlaying) {
-    const vShred = $("shredPreviewVideo");
-    const vOrig = $("shredOrigVideo");
+  const vShred = $("shredPreviewVideo");
+  if (state.isShredDynamicPlaying && vShred && !vShred.paused && !vShred.ended && vShred.readyState >= 2 && vShred.videoWidth > 0) {
     if (state.holdingOriginal) {
-      vOrig.currentTime = vShred.currentTime;
+      vShred.classList.remove("vid-active");
       vShred.classList.add("hidden");
-      vOrig.classList.remove("hidden");
+      paintCrtStaticCanvas();
     } else {
-      vOrig.classList.add("hidden");
+      paintCrtStaticCanvas();
       vShred.classList.remove("hidden");
+      vShred.classList.add("vid-active");
     }
     return;
   }
 
-  const img = $("videoPreviewImg");
-  if (!img) return;
-  if (state.holdingOriginal) {
-    img.style.filter = "none";
-    img.style.transform = "none";
-    if (state.origFrameUrl) img.src = state.origFrameUrl;
-    return;
+  // Strictly guarantee <video> is display:none whenever not actively playing CRT video preview!
+  if (vShred && !state.isShredPreviewLoading) {
+    vShred.classList.remove("vid-active");
+    vShred.classList.add("hidden");
   }
-
-  if (state._awaitingFrameRender) {
-    const v = state.videoParams;
-    const sat = v.saturation >= 0 ? (1 + 1.85 * (v.saturation / 100)) : Math.max(0, 1 + v.saturation / 100);
-    const con = 1 + 1.25 * (v.contrast_burn / 100);
-    const blurPx = (v.blur / 100) * 3.8;
-    const hueDeg = (v.alien_hue / 100) * 300;
-    const inv = v.cursed_invert ? 1 : 0;
-    img.style.filter = `saturate(${sat.toFixed(2)}) contrast(${con.toFixed(2)}) blur(${blurPx.toFixed(1)}px) hue-rotate(${hueDeg.toFixed(0)}deg) invert(${inv})`;
-    const sx = 1 + (v.wide_stretch / 100) * 0.45;
-    img.style.transform = `scale(${sx.toFixed(2)}, 1)`;
-  } else {
-    img.style.filter = "none";
-    img.style.transform = "none";
-  }
+  paintCrtStaticCanvas();
 }
 
 function scheduleVideoFramePreview(immediate = false) {
-  if (state.uiMode !== "pro" || state.activeDomain !== "video") return;
+  if (state.uiMode !== "pro") return;
+  if (!state.currentFile || !state.currentFile.has_video) {
+    syncCrtMonitorStandbyState();
+    return;
+  }
   clearTimeout(videoDebounceTimer);
 
   const runPreview = async () => {
     if (!window.pywebview || !window.pywebview.api) return;
     if (state.isShredDynamicPlaying || state.isShredPreviewLoading) return;
-    const myGen = bumpClientPreviewGen();
+    // If audio or combo preview is currently generating on backend, defer FFmpeg frame render while keeping RAM canvas live!
+    if (state.isAudioPreviewLoading || state.isComboPreviewLoading) {
+      state._needsDeferredCrtRefresh = true;
+      paintCrtStaticCanvas();
+      return;
+    }
+
+    state.crtFrameReqSeq += 1;
+    const reqId = state.crtFrameReqSeq;
     const res = await window.pywebview.api.preview_video_shredder(
       "shredder",
       null,
       state.videoParams
     );
-    if (myGen !== state.previewGen || !res || res.stale || res.cancelled) return;
-    if (res.ok && !state.isShredDynamicPlaying) {
-      state.origFrameUrl = res.orig_url;
-      state.ruinFrameUrl = res.ruin_url;
+    if (reqId !== state.crtFrameReqSeq) return;
+    if (!res || res.stale || res.cancelled) {
+      state._needsDeferredCrtRefresh = true;
+      paintCrtStaticCanvas();
+      return;
+    }
+    if (res.ok) {
+      state.origFrameUrl = res.orig_url || state.origFrameUrl;
+      state.ruinFrameUrl = res.ruin_url || state.ruinFrameUrl;
+
+      const [origBmp, ruinBmp] = await Promise.all([
+        (!state.origFrameBitmap && res.orig_url) ? decodeUrlToRamBitmap(res.orig_url, false) : Promise.resolve(null),
+        res.ruin_url ? decodeUrlToRamBitmap(res.ruin_url, true) : Promise.resolve(null)
+      ]);
+      if (reqId !== state.crtFrameReqSeq) {
+        if (origBmp && typeof origBmp.close === "function") origBmp.close();
+        if (ruinBmp && typeof ruinBmp.close === "function") ruinBmp.close();
+        return;
+      }
+      if (origBmp) {
+        const prevOrig = state.origFrameBitmap;
+        state.origFrameBitmap = origBmp;
+        releaseBitmapSafely(prevOrig);
+      }
+      if (ruinBmp) {
+        const prevRuin = state.ruinFrameBitmap;
+        state.ruinFrameBitmap = ruinBmp;
+        releaseBitmapSafely(prevRuin);
+      }
       state._awaitingFrameRender = false;
-      const img = $("videoPreviewImg");
-      img.src = state.holdingOriginal ? state.origFrameUrl : state.ruinFrameUrl;
+      state._needsDeferredCrtRefresh = false;
+      syncCrtMonitorStandbyState();
       applyInstantVideoCssFilter();
     }
   };
@@ -1561,15 +2039,174 @@ function scheduleVideoFramePreview(immediate = false) {
 
 async function refreshVideoReferenceAndPreview() {
   if (!window.pywebview || !window.pywebview.api) return;
-  const ref = await window.pywebview.api.get_video_reference_frame();
-  if (ref && ref.ok && !state.isShredDynamicPlaying) {
-    state.origFrameUrl = ref.orig_url;
-    if (!isAnyVideoDirty()) {
-      state.ruinFrameUrl = ref.orig_url;
-      $("videoPreviewImg").src = ref.orig_url;
+  if (!state.currentFile || !state.currentFile.has_video) {
+    syncCrtMonitorStandbyState();
+    return;
+  }
+  if (!state.origFrameBitmap) {
+    const curPath = state.currentFile.path;
+    const ref = await window.pywebview.api.get_video_reference_frame();
+    if (!state.currentFile || state.currentFile.path !== curPath) return;
+    if (ref && ref.ok && ref.orig_url) {
+      state.origFrameUrl = ref.orig_url;
+      const bmp = await decodeUrlToRamBitmap(ref.orig_url, true);
+      if (bmp && state.currentFile && state.currentFile.path === curPath) {
+        const prevO = state.origFrameBitmap;
+        state.origFrameBitmap = bmp;
+        if (!isAnyVideoDirty() || !state.ruinFrameBitmap) {
+          const prevR = state.ruinFrameBitmap;
+          state.ruinFrameBitmap = bmp;
+          releaseBitmapSafely(prevR);
+        }
+        releaseBitmapSafely(prevO);
+        syncCrtMonitorStandbyState();
+      }
     }
+  } else if (!isAnyVideoDirty()) {
+    const prevR = state.ruinFrameBitmap;
+    state.ruinFrameBitmap = state.origFrameBitmap;
+    releaseBitmapSafely(prevR);
+    state._awaitingFrameRender = false;
+    syncCrtMonitorStandbyState();
+    return;
   }
   scheduleVideoFramePreview(true);
+}
+
+// ============================================================================
+// CRUSTY3 + CRUSTY2 Unified Recipe Import & Focus-Throttled Clipboard Sniffer
+// ============================================================================
+
+async function applyDecodedCrusty3ToWorkbench(dec, alsoSaveVault = false) {
+  if (!dec || !dec.ok) return false;
+  await stopAllPreviews(true);
+
+  if (dec.hasAudio) {
+    Object.assign(state.audioLab, state.defaults.audio_lab, dec.audioLab);
+    state.reverseAudio = Boolean(dec.reverseAudio);
+    state.selectedPresetId = null;
+    state.selectedCustomAudioId = null;
+    state.audioSource = isAudioLabDirty() ? "lab" : "none";
+    if (alsoSaveVault && isAudioLabDirty() && window.pywebview && window.pywebview.api) {
+      const sv = await window.pywebview.api.save_custom_recipe("audio", dec.shortCode, { ...state.audioLab });
+      if (sv && sv.ok) state.recipes = sv.recipes;
+    }
+  }
+
+  if (dec.hasVideo) {
+    Object.assign(state.videoParams, DEFAULT_VIDEO_PARAMS, upgradeLegacyVideoParams(dec.videoParams));
+    state.activeVideoPreset = null;
+    state.activeVideoPresetKind = null;
+    state.selectedCustomVideoId = null;
+    if (alsoSaveVault && isAnyVideoDirty() && window.pywebview && window.pywebview.api) {
+      const sv = await window.pywebview.api.save_custom_recipe("video", dec.shortCode, { ...state.videoParams });
+      if (sv && sv.ok) state.recipes = sv.recipes;
+    }
+  }
+
+  state.currentLoadedCode = dec.shortCode;
+  syncReverseButtonsUi();
+  syncAllSliders();
+  clearAllSliderHighlights();
+  renderAudioPresetsAndVault();
+  renderVideoPresetsAndVault();
+  refreshBuffsAndMeter();
+  drawOscilloscope();
+  if (state.uiMode === "pro" && state.currentFile && state.currentFile.has_video) {
+    scheduleVideoFramePreview(true);
+  }
+  return true;
+}
+
+async function importAnyShareText(rawText, saveToVault = true) {
+  let text = String(rawText || "").trim();
+  if (!text && window.pywebview && window.pywebview.api) {
+    const clip = await window.pywebview.api.read_clipboard_text();
+    text = (clip && clip.text) || "";
+  }
+  if (!text) return false;
+
+  if (window.CrustyAlchemy) {
+    const extracted = window.CrustyAlchemy.extractCrustyCode(text);
+    if (extracted && extracted.kind === "crusty3") {
+      await applyDecodedCrusty3ToWorkbench(extracted.decoded, saveToVault);
+      $("patchSniffBanner").classList.add("hidden");
+      showToast(t("warnings.code_imported"));
+      return true;
+    }
+    if (extracted && extracted.kind === "crusty2") {
+      const res = await window.pywebview.api.import_share_code(extracted.raw);
+      if (res && res.ok) {
+        state.recipes = res.recipes;
+        state.currentLoadedCode = extracted.shortCode;
+        if (res.entry) {
+          if (res.entry.kind === "audio") {
+            state.selectedCustomAudioId = res.entry.id;
+            state.selectedPresetId = null;
+            Object.assign(state.audioLab, state.defaults.audio_lab, res.entry.params);
+            state.audioSource = "custom";
+          } else {
+            state.selectedCustomVideoId = res.entry.id;
+            state.activeVideoPreset = res.entry.name;
+            state.activeVideoPresetKind = "custom";
+            Object.assign(state.videoParams, DEFAULT_VIDEO_PARAMS, upgradeLegacyVideoParams(res.entry.params));
+          }
+        }
+        syncAllSliders();
+        renderAudioPresetsAndVault();
+        renderVideoPresetsAndVault();
+        refreshBuffsAndMeter();
+        $("patchSniffBanner").classList.add("hidden");
+        showToast(t("warnings.code_imported"));
+        return true;
+      }
+    }
+  }
+
+  const fallbackRes = await window.pywebview.api.import_share_code(text);
+  if (fallbackRes && fallbackRes.ok) {
+    state.recipes = fallbackRes.recipes;
+    renderAudioPresetsAndVault();
+    renderVideoPresetsAndVault();
+    showToast(t("warnings.code_imported"));
+    return true;
+  }
+  showToast(t("warnings.code_invalid"));
+  return false;
+}
+
+let lastSniffMs = 0;
+async function checkClipboardForPatchSniffer(force = false) {
+  if (!window.pywebview || !window.pywebview.api || !window.CrustyAlchemy) return null;
+  const now = performance.now();
+  if (!force && now - lastSniffMs < 850) return null;
+  lastSniffMs = now;
+
+  try {
+    const clip = await window.pywebview.api.read_clipboard_text();
+    const txt = (clip && clip.text) || "";
+    const found = window.CrustyAlchemy.extractCrustyCode(txt);
+    if (!found) return null;
+
+    const hasBuffs = collectActiveBuffs().buffs.length > 0;
+    const liveShort = hasBuffs ? window.CrustyAlchemy.encodeCrusty3(state).shortCode : "";
+    if (
+      found.shortCode === state.lastDismissedCode ||
+      found.shortCode === state.currentLoadedCode ||
+      found.shortCode === liveShort
+    ) {
+      return null;
+    }
+
+    state.pendingSniffPatch = found;
+    $("sniffCodeText").textContent = t("app.patch_detected_fmt", "PATCH DETECTED: {code}")
+      .replace("{code}", found.shortCode);
+    $("btnSniffLoad").textContent = t("app.patch_load_btn", "LOAD");
+    $("patchSniffBanner").classList.remove("hidden");
+    return found.shortCode;
+  } catch (_) {
+    return null;
+  }
 }
 
 // ============================================================================
@@ -1581,7 +2218,7 @@ window.__onMediaRejected = function (payload) {
   let warnKey = "warnings.bad_format_notice";
   if (reason === "is_directory") warnKey = "warnings.folder_not_supported";
   else if (reason === "zero_byte" || reason === "corrupted") warnKey = "warnings.corrupted_or_empty";
-  const msg = (warnKey !== "warnings.bad_format_notice" || !(payload && payload.error)) ? t(warnKey) : t(warnKey);
+  const msg = t(warnKey);
 
   showToast(msg);
   if (!state.currentFile) {
@@ -1616,7 +2253,6 @@ window.__onMediaProbeReady = function (info) {
 function applyLoadedMedia(info, resetComboChain = true) {
   if (!info) return;
   if (!info.ok) {
-    // Preserve any previously loaded valid file untouched!
     if (state.currentFile) {
       $("dzLoadedView").classList.remove("hidden");
       $("dzEmptyView").classList.add("hidden");
@@ -1628,6 +2264,10 @@ function applyLoadedMedia(info, resetComboChain = true) {
     return;
   }
 
+  const prevPath = state.currentFile ? state.currentFile.path : null;
+  if (info.path !== prevPath || !info.has_video) {
+    clearCrtRamBitmaps();
+  }
   state.currentFile = info;
   if (resetComboChain) {
     state.originalSourcePath = info.path;
@@ -1668,6 +2308,15 @@ function applyLoadedMedia(info, resetComboChain = true) {
     showToast(t("warnings.large_file_notice"));
   }
 
+  if (info.has_video) {
+    // Pre-cache reference frame bitmap into RAM even if loaded in Normal Mode so Pro CRT is 0ms instant!
+    setTimeout(() => {
+      if (state.currentFile && state.currentFile.path === info.path && !state.origFrameBitmap) {
+        refreshVideoReferenceAndPreview();
+      }
+    }, 100);
+  }
+
   syncLayoutMode(false);
 }
 
@@ -1677,21 +2326,21 @@ function clearAllActiveEffects(cleanBackend = true) {
   state.selectedPresetId = null;
   state.selectedCustomAudioId = null;
   state.reverseAudio = false;
-  $("toggleReverse").classList.remove("on");
+  syncReverseButtonsUi();
   Object.assign(state.audioLab, state.defaults.audio_lab);
   resetVideoParamsToZero();
 
   syncAllSliders();
+  clearAllSliderHighlights();
   renderAudioPresetsAndVault();
   renderVideoPresetsAndVault();
   refreshBuffsAndMeter();
-  if (state.uiMode === "pro") {
-    drawOscilloscope();
+  drawOscilloscope();
+  if (state.uiMode === "pro" && state.currentFile && state.currentFile.has_video) {
     scheduleVideoFramePreview(true);
   }
 }
 
-// Step 5.1: `Done / New File` Complete Post-Export Eject & Reset
 async function executeDoneNewFileReset() {
   bumpClientPreviewGen();
   clearTimeout(videoDebounceTimer);
@@ -1711,21 +2360,24 @@ async function executeDoneNewFileReset() {
   state.origFrameUrl = "";
   state.ruinFrameUrl = "";
   state.scopePeaks = [];
+  clearCrtRamBitmaps();
+  if ($("videoPreviewImg")) $("videoPreviewImg").removeAttribute("src");
 
   clearAllActiveEffects(false);
   drawOscilloscope(0);
+  syncCrtMonitorStandbyState();
 
   $("dzLoadedView").classList.add("hidden");
   $("dzProbingView").classList.add("hidden");
   $("dzEmptyView").classList.remove("hidden");
   $("pureAudioVeil").classList.add("hidden");
+  if ($("proPureAudioVeil")) $("proPureAudioVeil").classList.add("hidden");
   $("doneOverlay").classList.add("hidden");
 
   setMascotState("idle");
   await syncLayoutMode(false);
 }
 
-// Step 5.2: `Stack More Buffs` Unified Standard Entry with External-Deletion Guard
 async function executeStackMoreBuffs() {
   if (!state.lastOutputPath) {
     await executeDoneNewFileReset();
@@ -1822,6 +2474,12 @@ async function triggerDetonation() {
     return;
   }
 
+  // Snapshot recipe & alchemy BEFORE launching render for specimen card rendering
+  if (window.CrustyAlchemy) {
+    state.lastExportEncoded = window.CrustyAlchemy.encodeCrusty3(state);
+    state.lastExportParamSummary = window.CrustyAlchemy.summarizeActiveParams(state, 4);
+  }
+
   playClickSfx(true);
   window.pywebview.api.trigger_window_recoil();
   $("topStatusLed").classList.add("strobe");
@@ -1829,6 +2487,7 @@ async function triggerDetonation() {
 
   state.isRendering = true;
   state.activeRenderStage = null;
+  $("btnDetonate").classList.remove("omega-seal-mode");
   $("lblLaunchBtn").textContent = t("app.cancel_btn");
   $("btnAbortRender").textContent = t("app.cancel_btn");
   $("renderProgressFill").style.width = "1%";
@@ -1874,9 +2533,9 @@ async function triggerDetonation() {
     clearInterval(nonsenseTimer);
     state.isRendering = false;
     state.activeRenderStage = null;
-    $("lblLaunchBtn").textContent = t("app.launch_btn");
     $("topStatusLed").classList.remove("strobe");
     $("renderOverlay").classList.add("hidden");
+    refreshBuffsAndMeter();
   }
 }
 
@@ -1896,6 +2555,47 @@ window.__onRenderProgress = function (pct, stageInfo) {
   }
 };
 
+function renderCurrentDoneSpecimenCard() {
+  if (!window.CrustyAlchemy) return;
+  const cv = $("doneSpecimenCanvas");
+  if (!cv) return;
+  const enc = state.lastExportEncoded || window.CrustyAlchemy.encodeCrusty3(state);
+  const alch = enc.alchemy;
+  const reactionTitles = (alch.reactions || []).map((id) => t(`alchemy.reactions.${id}`, id));
+  const localizedLevelTitle = alch.isCharred
+    ? t("alchemy.charred_name", "CHARRED")
+    : t(`alchemy.lv${alch.level}_name`, alch.levelCode);
+  const patchType = enc.type === "X"
+    ? "A+V DUAL SPECIMEN"
+    : (enc.type === "V" ? "VIDEO SPECIMEN" : "AUDIO SPECIMEN");
+  const vidImg = $("videoPreviewImg");
+  const hasThumb = Boolean(
+    state.currentFile &&
+    state.currentFile.has_video &&
+    vidImg &&
+    vidImg.complete &&
+    vidImg.naturalWidth > 0
+  );
+
+  window.CrustyAlchemy.renderSpecimenCardCanvas(cv, {
+    shortCode: enc.shortCode,
+    alchemy: alch,
+    paramSummary: state.lastExportParamSummary || window.CrustyAlchemy.summarizeActiveParams(state, 4),
+    reactionTitles,
+    localizedLevelTitle,
+    patchType,
+    thumbnailImg: hasThumb ? vidImg : null
+  });
+}
+
+function syncCopyModeButtonLabel() {
+  const btn = $("btnCycleCopyMode");
+  if (!btn) return;
+  if (state.copyShareMode === "blind") btn.textContent = t("done.copy_mode_blind", "Blind");
+  else if (state.copyShareMode === "raw") btn.textContent = t("done.copy_mode_raw", "Raw");
+  else btn.textContent = t("done.copy_mode_meme", "Meme");
+}
+
 function showDoneView(res) {
   $("doneFilenameText").textContent = res.output_name;
   $("outputFileCapsule").title = res.output_path;
@@ -1903,6 +2603,33 @@ function showDoneView(res) {
     .replace("{size}", res.output_size)
     .replace("{sec}", String(res.elapsed_sec))
     .replace("{combo}", String(res.combo_count || state.comboCount));
+
+  // Ensure video reference frame bitmap is in RAM if available for LV.5-6 card thumbnail
+  const renderCard = () => renderCurrentDoneSpecimenCard();
+  if (
+    state.currentFile &&
+    state.currentFile.has_video &&
+    window.pywebview &&
+    window.pywebview.api &&
+    !state.origFrameBitmap &&
+    !state.ruinFrameBitmap
+  ) {
+    window.pywebview.api.get_video_reference_frame().then(async (ref) => {
+      if (ref && ref.ok && ref.orig_url) {
+        const bmp = await decodeUrlToRamBitmap(ref.orig_url, true);
+        if (bmp) {
+          state.origFrameBitmap = bmp;
+          if (!state.ruinFrameBitmap) state.ruinFrameBitmap = bmp;
+          paintCrtStaticCanvas();
+        }
+      }
+      renderCard();
+    }).catch(renderCard);
+  } else {
+    renderCard();
+  }
+
+  syncCopyModeButtonLabel();
   $("doneOverlay").classList.remove("hidden");
 }
 
@@ -1932,8 +2659,7 @@ function renderCropCanvas() {
   const cv = $("avatarCropCanvas");
   const ctx = cv.getContext("2d");
   const S = cv.width;
-  ctx.fillStyle = "#0D0E11";
-  ctx.fillRect(0, 0, S, S);
+  ctx.clearRect(0, 0, S, S);
 
   if (cropState.img) {
     const iw = cropState.img.width;
@@ -1944,18 +2670,17 @@ function renderCropCanvas() {
     const dx = (S - dw) / 2 + cropState.panX;
     const dy = (S - dh) / 2 + cropState.panY;
     ctx.save();
-    ctx.filter = "grayscale(100%) contrast(1.15)";
     ctx.drawImage(cropState.img, dx, dy, dw, dh);
     ctx.restore();
   } else {
-    ctx.fillStyle = "#5E6472";
+    ctx.fillStyle = "#8C93A4";
     ctx.font = "bold 14px Segoe UI, sans-serif";
     ctx.textAlign = "center";
     ctx.fillText(t("app.add_avatar"), S / 2, S / 2 + 5);
   }
 
   if (cropState.scanline !== "off") {
-    ctx.fillStyle = cropState.scanline === "heavy" ? "rgba(0,0,0,0.34)" : "rgba(0,0,0,0.14)";
+    ctx.fillStyle = cropState.scanline === "heavy" ? "rgba(0,0,0,0.28)" : "rgba(0,0,0,0.12)";
     for (let y = 0; y < S; y += 3) {
       ctx.fillRect(0, y + 2, S, 1);
     }
@@ -1968,8 +2693,7 @@ function exportCroppedAvatarDataUrl() {
   out.width = S;
   out.height = S;
   const ctx = out.getContext("2d");
-  ctx.fillStyle = "#0E0F12";
-  ctx.fillRect(0, 0, S, S);
+  ctx.clearRect(0, 0, S, S);
 
   if (cropState.img) {
     const ratio = S / $("avatarCropCanvas").width;
@@ -1980,14 +2704,13 @@ function exportCroppedAvatarDataUrl() {
     const dh = ih * baseScale;
     const dx = (S - dw) / 2 + cropState.panX * ratio;
     const dy = (S - dh) / 2 + cropState.panY * ratio;
-    ctx.filter = "grayscale(100%) contrast(1.15)";
     ctx.drawImage(cropState.img, dx, dy, dw, dh);
   }
   return out.toDataURL("image/png");
 }
 
 // ============================================================================
-// Localization Hot-Refresh
+// Localization Hot-Refresh (7 Languages)
 // ============================================================================
 
 function updateStatsDisplay() {
@@ -2003,6 +2726,17 @@ function applyAllTranslations() {
 
   $("btnGlobalNormal").textContent = t("app.ui_mode_normal");
   $("btnGlobalPro").textContent = t("app.ui_mode_pro");
+  if ($("btnTopThemeObsidian")) {
+    $("btnTopThemeObsidian").title = t("app.skin_obsidian_tip", "Skin: Stealth Obsidian");
+  }
+  if ($("btnTopThemeSilver")) {
+    $("btnTopThemeSilver").title = t("app.skin_silver_tip", "Skin: Retro Silver");
+  }
+
+  $("lblCockpitSignal").textContent = t("app.cockpit_signal_label", "SIGNAL STATUS");
+  $("lblCockpitMeter").textContent = t("app.cockpit_meter_label", "CLARITY / CHARRED");
+  $("lblCockpitClarity").textContent = t("app.cockpit_clarity", "CLARITY");
+  $("lblCockpitCharred").textContent = t("app.cockpit_charred", "CHARRED");
 
   $("addIdLabel").textContent = t("app.add_avatar");
   $("dzPromptText").textContent = t("app.drop_main");
@@ -2010,6 +2744,7 @@ function applyAllTranslations() {
   $("lblTabAudio").textContent = t("app.tab_audio");
   $("lblTabVideo").textContent = t("app.tab_video");
   $("lblReverse").textContent = t("app.reverse");
+  if ($("lblReversePro")) $("lblReversePro").textContent = t("app.reverse");
 
   $("catBtnBoom").textContent = t("app.cat_boom");
   $("catBtnVoice").textContent = t("app.cat_voice");
@@ -2024,6 +2759,8 @@ function applyAllTranslations() {
   $("btnPasteVideoCode").textContent = t("app.paste_code");
   $("btnQuickVideoRandom").textContent = `🎲 ${t("app.random_btn")}`;
 
+  $("lblCrtMonitor").textContent = t("app.crt_monitor_label", "VIDEO MONITOR // CRT 16:9");
+  $("lblOscMonitor").textContent = t("app.osc_monitor_label", "OSCILLOSCOPE // SIGNAL");
   $("lblPeakLimit").textContent = t("app.peak_limit");
   syncPreviewButtonsUi();
 
@@ -2036,11 +2773,11 @@ function applyAllTranslations() {
   $("btnVideoReset").textContent = t("app.reset_btn");
   $("btnVideoSave").textContent = t("app.save_btn");
   $("lblVideoBypass").textContent = t("app.video_disabled_overlay");
+  if ($("lblProVideoBypass")) $("lblProVideoBypass").textContent = t("app.video_disabled_overlay");
 
   $("btnBlindBox").title = t("app.blind_box_tip");
   $("btnClearBuffs").title = t("app.clear_all_tip");
   $("btnToggleSfx").title = t("app.sfx_toggle_tip");
-  $("lblLaunchBtn").textContent = state.isRendering ? t("app.cancel_btn") : t("app.launch_btn");
 
   $("lblPreviewModalTitle").textContent = t("app.preview_modal_title");
   $("lblPreviewDismissHint").textContent = t("app.preview_dismiss_hint");
@@ -2050,9 +2787,19 @@ function applyAllTranslations() {
   $("lblDoneBadge").textContent = t("done.badge");
   $("lblDoneTitle").textContent = t("done.title");
   $("lblDragHint").textContent = t("done.drag_hint");
-  $("btnOpenOutFolder").textContent = t("done.open_folder");
+  $("btnOpenOutFolder").title = t("done.open_folder");
+  $("btnDoneCopyCode").textContent = t("done.copy_patch", t("app.copy_code"));
+  $("btnCycleCopyMode").title = t("done.switch_copy_mode_tip", "Switch Copy Format");
+  $("btnSaveSpecimenCard").textContent = t("done.save_card", "Save Card");
   $("btnStackBuff").textContent = t("done.stack_buff");
   $("btnDoneBack").textContent = t("done.back");
+  syncCopyModeButtonLabel();
+
+  if (state.pendingSniffPatch && !$("patchSniffBanner").classList.contains("hidden")) {
+    $("sniffCodeText").textContent = t("app.patch_detected_fmt", "PATCH DETECTED: {code}")
+      .replace("{code}", state.pendingSniffPatch.shortCode);
+    $("btnSniffLoad").textContent = t("app.patch_load_btn", "LOAD");
+  }
 
   $("lblErrTitle").textContent = t("error.title");
   $("lblErrDeadpan").textContent = t("error.deadpan");
@@ -2088,9 +2835,6 @@ function applyAllTranslations() {
   $("lblCfgLang").textContent = t("settings.language");
   $("lblCfgTheme").textContent = t("settings.theme");
   $("optThemeObsidian").textContent = t("settings.theme_obsidian");
-  $("optThemeAmber").textContent = t("settings.theme_amber");
-  $("optThemeGreen").textContent = t("settings.theme_green");
-  $("optThemePurple").textContent = t("settings.theme_purple");
   $("optThemeSilver").textContent = t("settings.theme_silver");
   $("lblCfgNickname").textContent = t("settings.nickname");
   $("lblCfgAvatar").textContent = t("settings.avatar_manage");
@@ -2111,7 +2855,7 @@ function applyAllTranslations() {
   $("lblSecAbout").textContent = t("settings.sec_about");
   $("lblFfmpegStatus").textContent = t("settings.ffmpeg_status");
   $("lblAlwaysOnTop").textContent = t("settings.always_on_top");
-  $("btnOpenGithub").textContent = `CRUSTY LAB v2.1 · ${t("settings.github_link")}`;
+  $("btnOpenGithub").textContent = `CRUSTY LAB v2.2 · ${t("settings.github_link")}`;
   $("lblDisclaimer").textContent = t("settings.disclaimer");
   $("btnCloseSettingsBottom").textContent = t("app.close_settings_btn");
 
@@ -2126,7 +2870,6 @@ function applyAllTranslations() {
     $("cfgFfmpegBadge").textContent = "● " + t("settings.ffmpeg_missing");
   }
 
-  // Step 3.2: Always hot-refresh mascot bubble across all 7 languages regardless of loaded file state!
   renderMascotQuote();
   if (state.isRendering && state.activeRenderStage) {
     const stTxt = formatRenderStageText(state.activeRenderStage);
@@ -2137,6 +2880,9 @@ function applyAllTranslations() {
   renderVideoPresetsAndVault();
   updateStatsDisplay();
   syncLayoutMode(false);
+  if (!$("doneOverlay").classList.contains("hidden")) {
+    renderCurrentDoneSpecimenCard();
+  }
 }
 
 // ============================================================================
@@ -2149,38 +2895,35 @@ function rollRandomAudioLab() {
   state.audioLab.pitch = Number((0.72 + Math.random() * 0.85).toFixed(2));
   state.audioLab.speed = Number((0.80 + Math.random() * 0.55).toFixed(2));
   state.audioLab.treble = Math.random() > 0.5 ? Math.round(-12 + Math.random() * 28) : 0;
-  state.audioLab.lowpass = Math.random() > 0.55 ? Math.round((250 + Math.random() * 5500) / 50) * 50 : 20000;
-  state.audioLab.crush = Math.random() > 0.35 ? Math.round(15 + Math.random() * 65) : 0;
+  state.audioLab.lowpass = Math.random() > 0.55 ? Math.round((700 + Math.random() * 5500) / 50) * 50 : 20000;
+  state.audioLab.crush = Math.random() > 0.35 ? Math.round(15 + Math.random() * 60) : 0;
   state.audioLab.echo = Math.random() > 0.5 ? Math.round(60 + Math.random() * 380) : 0;
-  state.audioLab.tremolo = Math.random() > 0.6 ? Math.round(4 + Math.random() * 16) : 0;
+  state.audioLab.tremolo = Math.random() > 0.6 ? Math.round(4 + Math.random() * 14) : 0;
   state.audioLab.pan = Math.random() > 0.6 ? Number((0.5 + Math.random() * 5).toFixed(1)) : 0;
   state.audioLab.phase_flip = Math.random() > 0.82;
 }
 
-// Step 6.2: Pro Video Random picks 3 to 5 underlying parameters and sets `activeVideoPreset = null`
 function rollRandomProVideoParams() {
   resetVideoParamsToZero();
   const generators = [
-    () => { state.videoParams.saturation = (Math.random() > 0.25 ? 1 : -1) * Math.round(32 + Math.random() * 64); },
-    () => { state.videoParams.contrast_burn = Math.round(28 + Math.random() * 68); },
-    () => { state.videoParams.pixelate = Math.round(26 + Math.random() * 68); },
-    () => { state.videoParams.fps_drop = Math.round(28 + Math.random() * 66); },
-    () => { state.videoParams.bitrate_starve = Math.round(35 + Math.random() * 62); },
-    () => { state.videoParams.blur = Math.round(18 + Math.random() * 58); },
-    () => { state.videoParams.wide_stretch = Math.round(20 + Math.random() * 56); },
-    () => { state.videoParams.alien_hue = Math.round(16 + Math.random() * 78); },
-    () => { state.videoParams.rgb_glitch = Math.round(22 + Math.random() * 66); },
+    () => { state.videoParams.saturation = (Math.random() > 0.25 ? 1 : -1) * Math.round(32 + Math.random() * 50); },
+    () => { state.videoParams.contrast_burn = Math.round(28 + Math.random() * 52); },
+    () => { state.videoParams.pixelate = Math.round(26 + Math.random() * 52); },
+    () => { state.videoParams.fps_drop = Math.round(35 + Math.random() * 44); },
+    () => { state.videoParams.bitrate_starve = Math.round(40 + Math.random() * 42); },
+    () => { state.videoParams.blur = Math.round(18 + Math.random() * 40); },
+    () => { state.videoParams.wide_stretch = Math.round(30 + Math.random() * 50); },
+    () => { state.videoParams.alien_hue = Math.round(20 + Math.random() * 60); },
+    () => { state.videoParams.rgb_glitch = Math.round(25 + Math.random() * 55); },
     () => { state.videoParams.cursed_invert = true; }
   ];
-  // Shuffle & pick 3..5 distinct parameters
   const shuffled = generators.sort(() => Math.random() - 0.5);
-  const count = 3 + Math.floor(Math.random() * 3); // 3, 4, or 5
+  const count = 3 + Math.floor(Math.random() * 3);
   for (let i = 0; i < count; i++) {
     shuffled[i]();
   }
 }
 
-// Step 6.1: Normal Video Random always switches to a DIFFERENT preset from the current one!
 function rollDifferentNormalVideoPreset() {
   const pool = state.videoPresets.filter((p) => p.id !== state.activeVideoPreset);
   const picked = pickRandom(pool.length ? pool : state.videoPresets);
@@ -2204,6 +2947,44 @@ function bindAllEvents() {
     window.pywebview.api.close_window();
   });
 
+  // Topbar Dual-Skin Capsule Switcher
+  document.querySelectorAll("#topThemeCapsule .theme-dot-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const nextTheme = normalizeThemeId(btn.dataset.themePick);
+      if (state.settings.theme === nextTheme) return;
+      playClickSfx();
+      state.settings.theme = nextTheme;
+      applyAppearance();
+      if (window.pywebview && window.pywebview.api) {
+        await window.pywebview.api.update_settings({ theme: nextTheme });
+      }
+    });
+  });
+
+  // Clipboard Sniffer Banner Actions & Focus Listener
+  window.addEventListener("focus", () => checkClipboardForPatchSniffer(false));
+  $("btnSniffLoad").addEventListener("click", async () => {
+    playClickSfx();
+    const pending = state.pendingSniffPatch;
+    state.pendingSniffPatch = null;
+    $("patchSniffBanner").classList.add("hidden");
+    if (!pending) return;
+    if (pending.kind === "crusty3") {
+      await applyDecodedCrusty3ToWorkbench(pending.decoded, false);
+      showToast(t("warnings.code_imported"));
+    } else {
+      await importAnyShareText(pending.raw, true);
+    }
+  });
+  $("btnSniffDismiss").addEventListener("click", () => {
+    playClickSfx();
+    if (state.pendingSniffPatch) {
+      state.lastDismissedCode = state.pendingSniffPatch.shortCode;
+      state.pendingSniffPatch = null;
+    }
+    $("patchSniffBanner").classList.add("hidden");
+  });
+
   const setGlobalUiMode = async (mode) => {
     if (state.uiMode === mode) return;
     playClickSfx();
@@ -2217,21 +2998,16 @@ function bindAllEvents() {
   $("tabDomainAudio").addEventListener("click", async () => {
     if (state.activeDomain === "audio") return;
     playClickSfx();
-    await stopShredDynamicPreview(true);
     state.activeDomain = "audio";
     await syncLayoutMode(false);
   });
   $("tabDomainVideo").addEventListener("click", async () => {
     if (state.activeDomain === "video") return;
     playClickSfx();
-    if (state.isAudioPreviewPlaying || state.isAudioPreviewLoading) {
-      await stopAllPreviews(true);
-    }
     state.activeDomain = "video";
     await syncLayoutMode(false);
   });
 
-  // Mouse wheel horizontal scrolling on Single-Line Buff Strip
   $("buffCapsules").addEventListener("wheel", (e) => {
     if (e.deltaY !== 0) {
       e.preventDefault();
@@ -2299,12 +3075,14 @@ function bindAllEvents() {
     $("dzPromptText").textContent = t("app.drop_main");
   });
 
-  $("toggleReverse").addEventListener("click", () => {
+  const toggleRevHandler = () => {
     playClickSfx();
     state.reverseAudio = !state.reverseAudio;
-    $("toggleReverse").classList.toggle("on", state.reverseAudio);
+    syncReverseButtonsUi();
     refreshBuffsAndMeter();
-  });
+  };
+  $("toggleReverse").addEventListener("click", toggleRevHandler);
+  if ($("toggleReversePro")) $("toggleReversePro").addEventListener("click", toggleRevHandler);
 
   document.querySelectorAll("#audioCatTabs .subcat-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -2347,6 +3125,7 @@ function bindAllEvents() {
     $("previewVolText").textContent = `${pct}%`;
     $("previewAudioEl").volume = state.previewVolume;
     $("normalPreviewVideo").volume = state.previewVolume;
+    $("shredPreviewVideo").volume = state.previewVolume;
   });
 
   $("btnShredPreview3s").addEventListener("click", toggleShredDynamicPreview3s);
@@ -2369,6 +3148,7 @@ function bindAllEvents() {
     state.selectedCustomAudioId = null;
     state.audioSource = "none";
     syncAllSliders();
+    clearAllSliderHighlights($("viewAudioLab"));
     renderAudioPresetsAndVault();
     drawOscilloscope();
     refreshBuffsAndMeter();
@@ -2386,7 +3166,7 @@ function bindAllEvents() {
     $("recipeNameInput").focus();
   });
 
-  // Video Normal Random (always switches to a different preset!) & Pro Shredder Random / Reset / Save
+  // Video Normal Random & Pro Shredder Random / Reset / Save
   $("btnQuickVideoRandom").addEventListener("click", () => {
     playClickSfx();
     rollDifferentNormalVideoPreset();
@@ -2412,6 +3192,7 @@ function bindAllEvents() {
     await stopShredDynamicPreview(true);
     resetVideoParamsToZero();
     syncAllSliders();
+    clearAllSliderHighlights($("viewVideoShredder"));
     renderVideoPresetsAndVault();
     refreshBuffsAndMeter();
     scheduleVideoFramePreview(true);
@@ -2430,14 +3211,29 @@ function bindAllEvents() {
     $("recipeNameInput").focus();
   });
 
-  // Hold for Original
+  // ResizeObserver on `#crtPreviewScreen`: guarded `.width`/`.height` update + synchronous immediate redraw
+  if (typeof ResizeObserver === "function" && $("crtPreviewScreen")) {
+    const crtRo = new ResizeObserver(() => {
+      if (state.currentFile && state.currentFile.has_video && (state.origFrameBitmap || state.ruinFrameBitmap)) {
+        paintCrtStaticCanvas();
+      }
+    });
+    crtRo.observe($("crtPreviewScreen"));
+  }
+
+  // Hold for Original (RAM-backed Canvas redraw + strict `display:none` on <video> whenever not playing CRT video)
   const setHoldOrig = (flag) => {
     state.holdingOriginal = flag;
     $("btnHoldOriginal").classList.toggle("active-playing", flag);
     if (!state.isShredDynamicPlaying) {
-      const img = $("videoPreviewImg");
-      if (flag && state.origFrameUrl) img.src = state.origFrameUrl;
-      else if (!flag && state.ruinFrameUrl) img.src = state.ruinFrameUrl;
+      hideCrtDynamicVideoOnly();
+      if (state.currentFile && state.currentFile.has_video) {
+        const painted = paintCrtStaticCanvas();
+        if (!painted && !flag && state.uiMode === "pro") {
+          refreshVideoReferenceAndPreview();
+        }
+      }
+      syncCrtMonitorStandbyState();
     }
     applyInstantVideoCssFilter();
   };
@@ -2457,7 +3253,7 @@ function bindAllEvents() {
     await stopAllPreviews(true);
     const isPureAudio = Boolean(state.currentFile && state.currentFile.kind === "audio");
     state.reverseAudio = Math.random() < 0.28;
-    $("toggleReverse").classList.toggle("on", state.reverseAudio);
+    syncReverseButtonsUi();
 
     if (state.uiMode === "normal") {
       const rp = pickRandom(state.presets);
@@ -2492,7 +3288,7 @@ function bindAllEvents() {
       renderVideoPresetsAndVault();
       refreshBuffsAndMeter();
       drawOscilloscope();
-      if (state.activeDomain === "video") {
+      if (state.currentFile && state.currentFile.has_video) {
         scheduleVideoFramePreview(true);
       }
     }
@@ -2542,15 +3338,7 @@ function bindAllEvents() {
 
   const handlePasteCodeClick = async () => {
     playClickSfx();
-    const res = await window.pywebview.api.import_share_code("");
-    if (res && res.ok) {
-      state.recipes = res.recipes;
-      renderAudioPresetsAndVault();
-      renderVideoPresetsAndVault();
-      showToast(t("warnings.code_imported"));
-    } else {
-      showToast(t("warnings.code_invalid"));
-    }
+    await importAnyShareText("", true);
   };
   $("btnPasteAudioCode").addEventListener("click", handlePasteCodeClick);
   $("btnPasteVideoCode").addEventListener("click", handlePasteCodeClick);
@@ -2566,8 +3354,49 @@ function bindAllEvents() {
   $("btnDetonate").addEventListener("click", triggerDetonation);
   $("btnAbortRender").addEventListener("click", abortActiveDetonation);
 
-  // Step 5: Completion View 3 Main Buttons (`Open File Location` | `Stack More Buffs` | `Done / New File`)
-  $("btnOpenOutFolder").addEventListener("click", () => {
+  // Step 5: Specimen Completion View 4 Clean Actions (`Copy Code`, `Save Card`, `Stack More Buffs`, `Done / New File`)
+  $("btnCycleCopyMode").addEventListener("click", () => {
+    playClickSfx();
+    const order = ["meme", "blind", "raw"];
+    const nextIdx = (order.indexOf(state.copyShareMode) + 1) % order.length;
+    state.copyShareMode = order[nextIdx];
+    syncCopyModeButtonLabel();
+  });
+
+  $("btnDoneCopyCode").addEventListener("click", async () => {
+    playClickSfx();
+    if (!window.CrustyAlchemy) return;
+    const enc = state.lastExportEncoded || window.CrustyAlchemy.encodeCrusty3(state);
+    const alch = enc.alchemy;
+    const firstReaction = alch.reactions && alch.reactions.length
+      ? t(`alchemy.reactions.${alch.reactions[0]}`, alch.reactions[0])
+      : "";
+    const levelTitle = t(`alchemy.lv${alch.level}_name`, alch.levelCode);
+    const shareText = window.CrustyAlchemy.formatShareCopyText(enc, state.copyShareMode, {
+      reactionTitle: firstReaction,
+      levelTitle,
+      blindFmt: t("done.blind_copy_fmt")
+    });
+    state.currentLoadedCode = enc.shortCode;
+    await window.pywebview.api.copy_text_to_clipboard(shareText);
+    showToast(t("warnings.code_copied"));
+  });
+
+  $("btnSaveSpecimenCard").addEventListener("click", async () => {
+    playClickSfx();
+    renderCurrentDoneSpecimenCard();
+    const cv = $("doneSpecimenCanvas");
+    const enc = state.lastExportEncoded || (window.CrustyAlchemy && window.CrustyAlchemy.encodeCrusty3(state));
+    const codeTag = enc ? enc.shortCode : "SPECIMEN";
+    const dataUrl = cv.toDataURL("image/png");
+    const res = await window.pywebview.api.save_specimen_card(dataUrl, `CRUSTY_${codeTag}.png`);
+    if (res && res.ok) {
+      showToast(t("done.card_saved_toast", "Specimen card saved!"));
+    }
+  });
+
+  $("btnOpenOutFolder").addEventListener("click", (e) => {
+    e.stopPropagation();
     playClickSfx();
     if (state.lastOutputPath) window.pywebview.api.open_output_location(state.lastOutputPath);
   });
@@ -2589,7 +3418,7 @@ function bindAllEvents() {
 
   let capDown = false, capStartX = 0, capStartY = 0;
   $("outputFileCapsule").addEventListener("mousedown", (e) => {
-    if (e.button !== 0 || e.target.closest("#btnCopyOutputFile")) return;
+    if (e.button !== 0 || e.target.closest("#btnCopyOutputFile, #btnOpenOutFolder")) return;
     capDown = true; capStartX = e.clientX; capStartY = e.clientY;
   });
   window.addEventListener("mousemove", (e) => {
@@ -2713,7 +3542,8 @@ function bindAllEvents() {
 
   $("cfgThemeSelect").addEventListener("change", async (e) => {
     playClickSfx();
-    state.settings.theme = e.target.value;
+    state.settings.theme = normalizeThemeId(e.target.value);
+    $("cfgThemeSelect").value = state.settings.theme;
     applyAppearance();
     await window.pywebview.api.update_settings({ theme: state.settings.theme });
   });
@@ -2819,7 +3649,9 @@ function bindAllEvents() {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "v") {
       e.preventDefault();
       const res = await window.pywebview.api.paste_from_clipboard();
-      if (res && res.mode === "recipe" && res.ok) {
+      if (res && res.mode === "crusty3" && res.text) {
+        await importAnyShareText(res.text, true);
+      } else if (res && res.mode === "recipe" && res.ok) {
         state.recipes = res.recipes;
         renderAudioPresetsAndVault();
         renderVideoPresetsAndVault();
@@ -2844,6 +3676,7 @@ function bindAllEvents() {
 
 function syncSettingsControls() {
   const s = state.settings;
+  s.theme = normalizeThemeId(s.theme);
   $("topLangSelect").value = s.language;
   $("cfgLangSelect").value = s.language;
   $("cfgThemeSelect").value = s.theme;
@@ -2869,6 +3702,7 @@ async function bootCrustyV2() {
   const boot = await window.pywebview.api.get_bootstrap_data();
 
   state.settings = boot.settings;
+  state.settings.theme = normalizeThemeId(state.settings.theme);
   state.stats = boot.stats;
   state.recipes = boot.recipes;
   state.locale = boot.locale;
@@ -2899,7 +3733,7 @@ async function bootCrustyV2() {
     $("avatarPlaceholder").classList.add("hidden");
   } else {
     $("avatarImg").classList.add("hidden");
-    $("avatarPlaceholder").classList.remove("hidden");
+    $("avatarPlaceholder").classList.add("hidden");
   }
 
   initAllSliders();
@@ -2922,21 +3756,24 @@ window.__testHooks = {
     return syncLayoutMode(true);
   },
   setTheme: (th) => {
-    $("cfgThemeSelect").value = th;
+    $("cfgThemeSelect").value = normalizeThemeId(th);
     $("cfgThemeSelect").dispatchEvent(new Event("change"));
   },
   setLang: (lc) => {
     $("topLangSelect").value = lc;
     $("topLangSelect").dispatchEvent(new Event("change"));
   },
+  triggerClipboardSniff: () => checkClipboardForPatchSniffer(true),
+  importShareText: (txt) => importAnyShareText(txt, true),
   getDiagnosticSnapshot: () => ({
     defaultLang: state.settings.language,
     defaultTheme: state.settings.theme,
+    themeOptionsCount: document.querySelectorAll("#cfgThemeSelect option").length,
     hasNoBuiltinAvatarPhoto: $("avatarImg").classList.contains("hidden"),
     presetsCount: state.presets.length,
     videoPresetsCount: state.videoPresets.length,
     has8BitRemnant: state.presets.some((p) => p.id.includes("bit8") || p.id.includes("8bit")),
-    doneMainButtonsCount: document.querySelectorAll(".done-three-btns > button").length,
+    doneMainButtonsCount: document.querySelectorAll("#doneActionGrid > *").length,
     normalVideoHasSliders: document.querySelectorAll("#viewVideoQuick input[type='range']").length > 0,
     toastPointerEvents: getComputedStyle($("toastPill")).pointerEvents,
     scrollOverflowY: document.documentElement.scrollHeight - window.innerHeight
