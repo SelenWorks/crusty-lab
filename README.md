@@ -1,149 +1,121 @@
 <div align="center">
 
-<img src="assets/icon.png" alt="CRUSTY LAB v2.1 Icon" width="128" />
+# CRUSTY LAB v2.2
 
-# CRUSTY LAB v2.1
+**Offline Audio/Video Meme Deep-Fryer & Alchemy Lab for Windows**
 
-**No Python Needed · No FFmpeg Setup · Click, Fry & Detonate**
+Turn crisp clips and clean audio into certified, crusty internet artifacts — with a dual A/V hardware cockpit, 3-axis alchemy scoring, offline `CRUSTY3` short codes, and collectible specimen cards.
 
-<p>
-  <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-18191D?style=flat-square" alt="Platform" />
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-F0F0F2?style=flat-square" alt="License: MIT" /></a>
-  <img src="https://img.shields.io/badge/i18n-7%20Languages%20(EN%20%7C%20ZH%20%7C%20JA%20%7C%20KO%20%7C%20ES%20%7C%20RU%20%7C%20PT--BR)-A855F7?style=flat-square" alt="Languages" />
-</p>
+[[https://img.shields.io/github/v/release/SelenWorks/crusty-lab?style=flat-square&color=f59e0b]](https://github.com/SelenWorks/crusty-lab/releases/latest)
+[[https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-1f2937?style=flat-square]](https://github.com/SelenWorks/crusty-lab/releases/latest)
+[[https://img.shields.io/badge/100%25%20offline-no%20cloud%20%2F%20no%20account-10b981?style=flat-square]](#-download-windows-64-bit)
+[[https://img.shields.io/badge/license-MIT-3b82f6?style=flat-square]](LICENSE)
 
-<p>
-  <a href="https://github.com/SelenWorks/crusty-lab/releases/download/v2.1.0/CRUSTY_LAB_v2.1_Setup.exe">
-    <img src="https://img.shields.io/badge/DOWNLOAD_INSTALLER_(134_MB)-E53935?style=for-the-badge" alt="Download Installer" />
-  </a>
-  &nbsp;
-  <a href="https://github.com/SelenWorks/crusty-lab/releases/download/v2.1.0/CRUSTY_LAB_v2.1_Win64_Portable.zip">
-    <img src="https://img.shields.io/badge/PORTABLE_ZIP_(NO_INSTALL)-2B2D35?style=for-the-badge" alt="Download Portable ZIP" />
-  </a>
-</p>
+[**Download v2.2.0 Setup (.exe)**](https://github.com/SelenWorks/crusty-lab/releases/download/v2.2.0/CRUSTY_LAB_v2.2_Setup.exe) · [**Portable (.zip)**](https://github.com/SelenWorks/crusty-lab/releases/download/v2.2.0/CRUSTY_LAB_v2.2_Win64_Portable.zip) · [**All Releases**](https://github.com/SelenWorks/crusty-lab/releases)
 
 </div>
 
 ---
 
-<p align="center">
-  <img src="docs/hero_pro_obsidian.png" width="59%" alt="CRUSTY LAB Pro Lab — Stealth Obsidian" />
-  &nbsp;
-  <img src="docs/normal_silver.png" width="36%" alt="CRUSTY LAB Normal Mode — Retro Silver" />
-</p>
-
-## ⚡ Why Crusty Lab?
-<p align="center">
-  <img src="docs/demo_hero.gif" width="680" alt="CRUSTY LAB Live Video Shredder Demo" />
-</p>
-
-A precision industrial-hardware Windows desktop unit engineered to deep-fry videos, clip bass into tectonic oblivion, and age pristine 4K footage into 2006 infrared cybercafe relics — while keeping your original source file **100% untouched**.
-
----
-
-## 🎬 Before & After Demo
-
-**Before — Raw Innocent Footage (`5.6 MB`)**
-
-https://github.com/user-attachments/assets/4e1a65da-45c0-46b9-914b-3380278e3ec8
-
-> [!CAUTION]
-> **⚠️ VOLUME WARNING**: Lower your volume **below 20%** before playing the second video — seriously.
-
-**After — 1-Click UN Banned Crust (`231 KB`)**
-
-https://github.com/user-attachments/assets/abb5f819-3689-4cb5-8d90-b4a622f6f593
-
----
-
-## 🎨 5 Built-in Hardware Skins
-
-> Default: **1. Stealth Obsidian** · Switchable live in `⚙ Settings`
-
-| 1. Stealth Obsidian | 2. Amber Lab | 3. Biohazard Green | 4. Electric Purple | 5. Retro Silver |
-| :---: | :---: | :---: | :---: | :---: |
-| <img src="docs/preview_skin_1_obsidian.png" width="160" /> | <img src="docs/preview_skin_2_amber.png" width="160" /> | <img src="docs/preview_skin_3_green.png" width="160" /> | <img src="docs/preview_skin_4_purple.png" width="160" /> | <img src="docs/preview_skin_5_silver.png" width="160" /> |
-
----
-
-## 🧪 Curated Cursed Recipes (Click to Copy)
-
-> Copy any short code below → open **CRUSTY LAB → `MY LAB` → Import** to instantly load the exact DSP chain.
-
-**1. 2006 Cybercafe Mic** — Blown-out `+35 dB` mic gain, harsh treble, crunchy bitcrush & tinny room echo:
-```text
-CRUSTY2-A:eNoljUsOwjAMRK9SzTpCgfIR2bLmDMgxDokU2iouC1T17hh15Znx83jBgICD9-fu9o3SmJJ098JwmBAWvKgY0J8cIqki7C-2KDNnkw46iTxN7f7x3CRWMdc7cPuoIUe7E86jhdeNeI_VnLcSGraZSeWRarF3iarKuv4AVtIsCA
-```
-
-**2. Discord Mod Villain** — Deep `0.7×` pitch, sluggish `0.9×` monologue cadence & heavy sub-bass crunch:
-```text
-CRUSTY2-A:eNoljcEKwjAQBX-lvHMQFYuas1evXiVNtiawJiFbT6X_3q09vYEZeDMyLB5JfGmhe5bQvRKzSxkGFXbGZ2N7vhsMTkSpV5EmH2GPh6uBVKKwsRZTo4EJ9mTg2080udwMyMeiwV9_C-9cXd43OqH3yEnPRsdCy7ICvcks7w
-```
-
-**3. Eardrum Obliterator** — Maximum `+32 dB` clipping, `+24 dB` bassquake, cavernous `426 ms` echo & tremolo wobble:
-```text
-CRUSTY2-A:eNodzcEKwyAQBNBfKXOWYGNoqPee-wlhNZsqmCpqTiH_3qWnZZjH7IkvLF5U13rst7dLsXOlnisUCuyJD0URZlRw1BrsOEkRuw-wepiNQivMK-x90LNCr-wSi1fw9WiCzFOBfciw0_j4gz0nSYILybKWG6jxsqUoDzdKja_rB5cfLj8
-```
-
-*Engineered something even more cursed? Drop your `CRUSTY2-A:...` code in [Issues](https://github.com/SelenWorks/crusty-lab/issues)!*
-
----
-
-## ⚙️ Hardware Spec Sheet
-
-| Module | Specification |
-| :--- | :--- |
-| **Runtime** | Zero-Dependency Win64 Portable · Bundled `ffmpeg.exe` & `ffprobe.exe` (falls back to system `PATH`) |
-| **Audio Engine** | 24 Curated Presets (`BOOM` / `VOICE` / `RUIN` / `CURSED`) + `MY LAB` Recipe Vault (`CRUSTY2-A:...`) + `REVERSE` (`>60s` RAM guard) |
-| **Expert Labs** | Dual-Column Expandable UI (`460×700` ↔ `760×700`) · **AUDIO LAB** (oscilloscope + 3s 40%-safe preview + 10 DSP params) & **SHREDDER** (16:9 CRT + `HOLD FOR ORIGINAL`) |
-| **Video Pipeline** | 6 Symmetric One-Click Presets + 10 Pro Physics Sliders (`Saturation`, `Contrast & Burn`, `Pixelate`, `FPS Drop`, `Bitrate Starve`, `Blur`, `Wide Stretch`, `RGB Glitch`, `Alien Hue`, `Cursed Invert`) |
-| **Workflow** | Drag & drop · `Ctrl+V` clipboard paste · 3s built-in test clip · Native outward drag to Discord/WeChat/QQ · **Stack More Buffs** |
-| **Localization** | 7 Native Languages — English (default), 简体中文, 日本語, 한국어, Español, Русский, Português (BR) |
-
----
-
-## 🛡️ Windows SmartScreen First-Run Notice
-
-Because open-source indie releases are unsigned by commercial EV certificates, Windows SmartScreen may show *"Windows protected your PC"* on first launch:
-
-1. Click **"More info"**
-2. Click **"Run anyway"** (only needed once)
-
----
-
-## ⚠️ Ear Safety Disclaimer
-
-Take off headphones and lower your system volume below **10%** before previewing or playing exported files. Use responsibly — the author accepts zero liability for blown subwoofers or angry neighbors.
-
----
-
-## 🛠️ Development & Build
-
-```powershell
-# 1. Create virtual environment & install dependencies
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install pywebview pillow pyinstaller
-
-# 2. Run in development mode
-.\.venv\Scripts\python.exe main.py
-
-# 3. Run automated engine & GUI verification suites
-.\.venv\Scripts\python.exe tests\verify_v2_engine.py
-.\.venv\Scripts\python.exe tests\verify_v2_gui.py
-
-# 4. Build portable --onedir --noupx Windows release & shareable .zip
-.\.venv\Scripts\python.exe build_release.py
-```
-
-> Packaging Rule: PyInstaller is strictly invoked with `--onedir --noupx` (UPX is disabled to prevent antivirus false positives and DLL corruption).
-
----
-
-## 📄 License
-
-Licensed under the <a href="LICENSE">MIT License</a>. See <a href="THIRD_PARTY_LICENSES.txt">THIRD_PARTY_LICENSES.txt</a> for bundled FFmpeg (GPLv3/LGPL) and third-party library notices.
+## Demo & Showcase
 
 <div align="center">
+  <img src="docs/v22_pro_omega.png" alt="CRUSTY LAB v2.2 Pro Lab Cockpit — LV.7 OMEGA" width="88%" />
   <br />
-  <sub>☢️ <strong>CRUSTY LAB v2.1</strong> — Engineered with 0% productivity in mind by <a href="https://github.com/SelenWorks">SelenWorks</a>.<br />If this ruined a perfectly good video, drop a ⭐!</sub>
+  <sub><b>Pro Lab (Stealth Obsidian)</b> — Dual 16:9 CRT + Oscilloscope cockpit at <b>LV.7 OMEGA</b> with <code>ASPECT CONTRAST · 2006 NOKIA RELIC</code> triggered</sub>
+</div>
+
+<br />
+
+<table>
+  <tr>
+    <td align="center" width="33.3%">
+      <img src="docs/card_lv1_dusted.jpg" alt="LV.1 DUSTED Thermal Receipt" width="100%" />
+      <br />
+      <sub><b>LV.1 DUSTED</b><br />Serrated B&amp;W thermal receipt</sub>
+    </td>
+    <td align="center" width="33.3%">
+      <img src="docs/card_lv5_biohazard.jpg" alt="LV.5 BIOHAZARD Specimen Tag" width="100%" />
+      <br />
+      <sub><b>LV.5 BIOHAZARD</b><br />Safety-yellow hazard tag with thumbnail</sub>
+    </td>
+    <td align="center" width="33.3%">
+      <img src="docs/card_lv7_omega.jpg" alt="LV.7 OMEGA Black-Gold Collector Plate" width="100%" />
+      <br />
+      <sub><b>LV.7 OMEGA</b><br />Riveted matte black-gold collector plate</sub>
+    </td>
+  </tr>
+</table>
+
+<br />
+
+<div align="center">
+  <img src="docs/v22_normal_silver.png" alt="CRUSTY LAB v2.2 Normal Mode — Retro Silver" width="340" />
+  <br />
+  <sub><b>Normal Mode (Retro Silver)</b> — One-click presets &amp; instant rank preview in Braun-inspired silver chassis</sub>
+</div>
+
+---
+
+## What's New in v2.2.0 — *The Alchemy Lab Update*
+
+### 1. Dual A/V Hardware Cockpit (`820×720` Pro Lab)
+- **Left Dual Monitor Stack**: Permanently pairs a **16:9 CRT Video Monitor** (with *Hold for Original* & 3s video preview) above a live **Audio Oscilloscope** (automatically displays `NO VIDEO SIGNAL // AUDIO ONLY` for pure audio files).
+- **Top 48px Geiger Telemetry Strip**: Combines the `1 2 3 | 4 5 6 | Ω` 7-step LED gauge, a clean single-line amber dot-matrix status screen (no empty checklist slots, no cold math multipliers — just serendipitous Easter-egg reveals), and a `CLARITY / CHARRED` analog needle that flags conflicting slider tracks in red when overcooked.
+- **2 Flagship Achromatic Chassis**: Streamlined down to **Stealth Obsidian** (default) and **Retro Silver** (Braun-inspired light) via the dual-tone title-bar capsule, ensuring zero color clashes with amber/yellow/red hazard LEDs.
+
+### 2. 3-Axis Alchemy Scoring & 7-Tier Hazard Scale
+Instead of rewarding users for blindly slamming every slider to 100%, `CRUSTY LAB v2.2` evaluates `Chaos × Signal Integrity × Hidden Synergy`:
+- **Brute-Force Cap (`LV.3 CYBERCAFE`)**: Single-track maxing hits a physical barrier at `3|4` on the LED gauge.
+- **Mud-Collision Warning (`CHARRED`)**: Stacking destructive conflicts drops signal integrity and highlights offending tracks in thin red — without locking your freedom to export.
+- **6 Hidden Physics & Meme Synergies**: Naturally discover combos like *Aspect Contrast*, *2006 Nokia Relic*, *Cybercafe Mic*, *Haunted CCTV*, *Temporal Fracture*, and *Multi-Gen Buff* to reach **`LV.7 OMEGA · UN BANNED`** (`SEAL SPECIMEN`).
+
+### 3. `CRUSTY3` Offline Short Codes & 3-Tier Specimen Cards
+- **Zero-Server `CRUSTY3` Codes**: Sparse bit-packed Crockford Base32 codes with CRC-6 checksums, comment-section auto-extraction, Tagged / Mystery Patch / Raw copy modes, and non-blocking clipboard auto-sniff on window focus (fully backward-compatible with `CRUSTY2`).
+- **Collectible `1080×1440` PNG Export Cards**: Every export slides out a physical-style card complete with coarse retro-pixel QR code — B&W serrated thermal receipt (`LV.1–4`), safety-yellow biohazard tag (`LV.5–6`), and matte black-gold riveted collector plate (`LV.7 OMEGA`).
+
+---
+
+## Core Engine & Features
+
+- **100% Offline & Private**: Bundled FFmpeg + pure local processing. No uploads, no accounts, no telemetry.
+- **Strictly Decoupled Audio & Video**:
+  - **Normal Mode (`460×700`)**: 24 one-click audio presets + 6 video presets + standalone `REVERSE` + Random + Private Recipes.
+  - **Pro Lab (`820×720`)**: Full DSP rack (Gain, Bass, Pitch, Speed, Treble, Crush, Echo, Tremolo, Pan, Lowpass `250–20000 Hz`, Phase Flip) and video shredder rack (Saturation, Contrast & Burn, Pixelate, FPS Drop, Bitrate Starve, Blur, Wide Stretch, Alien Hue, RGB Glitch, Cursed Invert).
+- **Audio & Video Guardrails**: Float-headroom explicit hard-clipper before DC-blocking 35 Hz HPF + speaker-safe limiter, freedom-preserving `Wide Stretch` (`>=64px` even crash floor), and seamless 3-stage chunked reverse for `>30s` media.
+- **Multi-Gen Buff Stacking**: Click *Stack More Buffs* to re-fry outputs (`_CRUSTY` → `_BUFFx2` → `_BUFFx3`) with collision-safe filenames.
+- **7 Languages**: `EN` (default), `中文`, `日本語`, `한국어`, `ES`, `RU`, `PT-BR` with live hot-switching.
+
+---
+
+## Download (Windows 64-bit)
+
+| Package | Size | Description |
+| :--- | :---: | :--- |
+| [**`CRUSTY_LAB_v2.2_Setup.exe`**](https://github.com/SelenWorks/crusty-lab/releases/download/v2.2.0/CRUSTY_LAB_v2.2_Setup.exe) | 134.2 MB | Recommended installer with desktop shortcut |
+| [**`CRUSTY_LAB_v2.2_Win64_Portable.zip`**](https://github.com/SelenWorks/crusty-lab/releases/download/v2.2.0/CRUSTY_LAB_v2.2_Win64_Portable.zip) | 191.0 MB | Zero-install portable archive — unzip & run |
+
+> **SmartScreen note**: Because this is an unsigned indie open-source release, Windows may show a SmartScreen warning. Click **More info → Run anyway**, or build from source below.
+
+---
+
+## Run from Source
+
+```bash
+git clone [https://github.com/SelenWorks/crusty-lab.git](https://github.com/SelenWorks/crusty-lab.git)
+cd crusty-lab
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+python main.py
+```
+
+---
+
+## License
+
+Released under the [MIT License](LICENSE). Third-party notices (including bundled FFmpeg) are listed in [`THIRD_PARTY_LICENSES.txt`](THIRD_PARTY_LICENSES.txt).
+
+<div align="center">
+  <sub>Built with craft and chaos by <a href="https://github.com/SelenWorks">SelenWorks</a> · CRUSTY LAB v2.2</sub>
 </div>
