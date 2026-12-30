@@ -84,7 +84,7 @@ https://github.com/user-attachments/assets/abb5f819-3689-4cb5-8d90-b4a622f6f593
 
 ---
 
-## What's New in v2.2.0 — *The Alchemy Lab Update*
+## Alchemy Lab & Hardware Cockpit
 
 ### 1. Dual A/V Hardware Cockpit (`820×720` Pro Lab)
 - **Left Dual Monitor Stack**: Permanently pairs a **16:9 CRT Video Monitor** (with *Hold for Original* & 3s video preview) above a live **Audio Oscilloscope** (automatically displays `NO VIDEO SIGNAL // AUDIO ONLY` for pure audio files).
@@ -98,7 +98,7 @@ Instead of rewarding users for blindly slamming every slider to 100%, `CRUSTY LA
 - **9 Hidden Physics & Meme Synergies**: Naturally discover combos like *Aspect Contrast*, *2006 Nokia Relic*, *Cybercafe Mic*, *Haunted CCTV*, *Temporal Fracture*, *Multi-Gen Buff*, *$2 Walmart Mic*, *Cursed Soundtrack*, and *Sleeper Trap* to reach **`LV.7 OMEGA · UN BANNED`** (`SEAL SPECIMEN`).
 
 ### 3. `CRUSTY3` Offline Short Codes & 3-Tier Specimen Cards
-- **Zero-Server `CRUSTY3` Codes**: Sparse bit-packed Crockford Base32 codes with CRC-6 checksums, comment-section auto-extraction, Tagged / Mystery Patch / Raw copy modes, and non-blocking clipboard auto-sniff on window focus (fully backward-compatible with `CRUSTY2`).
+- **Zero-Server `CRUSTY3` Codes (`ver=2`)**: Sparse bit-packed Crockford Base32 codes with CRC-6 checksums, comment-section auto-extraction, Tagged / Mystery Patch / Raw copy modes, and non-blocking clipboard auto-sniff on window focus (now encodes `VOCALS`/`BG` & `FUSE` timers, fully backward-compatible with `CRUSTY2` and `v2.2`/`v2.3`).
 - **Collectible `1080×1440` PNG Export Cards**: Every export slides out a physical-style card complete with coarse retro-pixel QR code — B&W serrated thermal receipt (`LV.1–4`), safety-yellow biohazard tag (`LV.5–6`), and matte black-gold riveted collector plate (`LV.7 OMEGA`).
 
 ---
