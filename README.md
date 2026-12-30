@@ -1,5 +1,5 @@
 <h1>
-<img src="assets/icon.png" width="44" align="absmiddle" alt="CRUSTY LAB" /> CRUSTY LAB v2.3</h1>
+<img src="assets/icon.png" width="44" align="absmiddle" alt="CRUSTY LAB" /> CRUSTY LAB v2.4</h1>
 <p>
   <a href="https://github.com/SelenWorks/crusty-lab/releases/latest"><img src="https://img.shields.io/github/v/release/SelenWorks/crusty-lab?style=flat-square&color=f59e0b" alt="Release" /></a>
   <a href="https://github.com/SelenWorks/crusty-lab/releases/latest"><img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-1f2937?style=flat-square" alt="Platform" /></a>
@@ -72,14 +72,15 @@ https://github.com/user-attachments/assets/abb5f819-3689-4cb5-8d90-b4a622f6f593
 
 ---
 
-## What's New in v2.3.0 — *Selective Vocal Crust*
+## What's New in v2.4.0 — *Delayed Detonation & BG Invert*
 
-- **Pro Lab 3-Way Vocal Isolation (`FULL MIX / SPEECH / MUSIC`)**: Separate human voices from game engines, explosions, or background music completely offline, so you can blow out, pitch-shift, or telephone-filter only the voices while keeping the rest of the clip clean.
-  - **`SPEECH`**: Bundled 48 kHz `DeepFilterNet3` ONNX model (MIT) with sub-sample delay alignment for gameplay clips and noisy environments.
-  - **`MUSIC`**: Bundled `Kim_Vocal_2` (UVR-MDX-NET) ONNX model for clips with heavy BGM or songs.
-- **100% Offline, DirectML GPU-Accelerated**: Both ONNX weights ship directly inside the release with zero cloud downloads. Runs on `onnxruntime-directml` (NVIDIA, AMD, and Intel GPUs) with automatic CPU fallback.
-- **Instant Background Isolation + `BG MIX` (`0%–100%`)**: Toggling `SPEECH` or `MUSIC` separates in the background and caches stems locally so sliders and 3-second previews stay snappy. Blend original background sound at 100% for maximum contrast, or drop it to 0% for isolated vocal chaos.
-- **Hidden Synergy #7 (`★ $2 WALMART MIC`)**: Keep the video and background audio clean while destroying only the voices to trigger the new dot-matrix easter egg, backed by backward-compatible `CRUSTY3` short codes.
+- **`FUSE` Delayed Detonation (Pro Lab)**: Keep the first `N` seconds (`2s / 3s / 5s` or custom `0–60s`) 100% untouched original HD video & clean audio, then hard-cut straight into full crust at the exact drop point.
+  - **Zero-Reencode Audio Fast-Path**: When only Audio Lab is active at `1.0x` speed, the video stream passes through via `-c:v copy` with zero quality loss (preserving native 4K/HDR).
+  - **Clickless Splice & Drop-Centered 3s Preview**: Sample-accurate WAV concatenation with single-pass AAC encoding prevents splice clicks and drift, while 3-second previews automatically center on `1.5s clean -> 1.5s instant drop`.
+- **Unified Single-Model Separation (`FULL MIX / VOCALS / BG`)**: Streamlined onto a single bundled **`Kim_Vocal_2` (UVR-MDX-NET)** ONNX model on `onnxruntime-directml` (NVIDIA/AMD/Intel GPU + automatic CPU fallback), shrinking the installer by ~7.5 MB while cleanly capturing laughter, shouts, and noisy real-world voices.
+  - **`VOCALS` (`BG MIX`)**: Blow out or pitch-shift only the voices while keeping BGM and ambience crystal clear.
+  - **`BG` (`VOCAL MIX`)**: Invert the chaos — destroy only the background audio while keeping human voices clean. Switching between `VOCALS` and `BG` shares the exact same local stem cache with zero re-inference.
+- **2 New Hidden Synergies & `CRUSTY3` `ver=2`**: Added **`★ CURSED SOUNDTRACK`** (`BG` crust + clean vocals) and **`★ SLEEPER TRAP`** (`FUSE` delayed drop), with upgraded `CRUSTY3` short codes that stay 100% backward-compatible with `v2.2` and `v2.3`.
 
 ---
 
@@ -94,7 +95,7 @@ https://github.com/user-attachments/assets/abb5f819-3689-4cb5-8d90-b4a622f6f593
 Instead of rewarding users for blindly slamming every slider to 100%, `CRUSTY LAB` evaluates `Chaos × Signal Integrity × Hidden Synergy`:
 - **Brute-Force Cap (`LV.3 CYBERCAFE`)**: Single-track maxing hits a physical barrier at `3|4` on the LED gauge.
 - **Mud-Collision Warning (`CHARRED`)**: Stacking destructive conflicts drops signal integrity and highlights offending tracks in thin red — without locking your freedom to export.
-- **7 Hidden Physics & Meme Synergies**: Naturally discover combos like *Aspect Contrast*, *2006 Nokia Relic*, *Cybercafe Mic*, *Haunted CCTV*, *Temporal Fracture*, *Multi-Gen Buff*, and *$2 Walmart Mic* to reach **`LV.7 OMEGA · UN BANNED`** (`SEAL SPECIMEN`).
+- **9 Hidden Physics & Meme Synergies**: Naturally discover combos like *Aspect Contrast*, *2006 Nokia Relic*, *Cybercafe Mic*, *Haunted CCTV*, *Temporal Fracture*, *Multi-Gen Buff*, *$2 Walmart Mic*, *Cursed Soundtrack*, and *Sleeper Trap* to reach **`LV.7 OMEGA · UN BANNED`** (`SEAL SPECIMEN`).
 
 ### 3. `CRUSTY3` Offline Short Codes & 3-Tier Specimen Cards
 - **Zero-Server `CRUSTY3` Codes**: Sparse bit-packed Crockford Base32 codes with CRC-6 checksums, comment-section auto-extraction, Tagged / Mystery Patch / Raw copy modes, and non-blocking clipboard auto-sniff on window focus (fully backward-compatible with `CRUSTY2`).
@@ -104,10 +105,10 @@ Instead of rewarding users for blindly slamming every slider to 100%, `CRUSTY LA
 
 ## Core Engine & Features
 
-- **100% Offline & Private**: Bundled FFmpeg + bundled ONNX vocal separation models + pure local processing. No uploads, no accounts, no telemetry.
+- **100% Offline & Private**: Bundled FFmpeg + bundled `Kim_Vocal_2` ONNX separation model + pure local processing. No uploads, no accounts, no telemetry.
 - **Strictly Decoupled Audio & Video**:
   - **Normal Mode (`460×700`)**: 24 one-click audio presets + 6 video presets + standalone `REVERSE` + Random + Private Recipes.
-  - **Pro Lab (`820×720`)**: Selective Vocal Target (`FULL MIX / SPEECH / MUSIC` + `BG MIX`), full DSP rack (Gain, Bass, Pitch, Speed, Treble, Crush, Echo, Tremolo, Pan, Lowpass `250–20000 Hz`, Phase Flip), and video shredder rack (Saturation, Contrast & Burn, Pixelate, FPS Drop, Bitrate Starve, Blur, Wide Stretch, Alien Hue, RGB Glitch, Cursed Invert).
+  - **Pro Lab (`820×720`)**: Selective Stem Target (`FULL MIX / VOCALS / BG` + dynamic `BG MIX` / `VOCAL MIX`), `FUSE` Delayed Detonation (`0–60s`), full DSP rack (Gain, Bass, Pitch, Speed, Treble, Crush, Echo, Tremolo, Pan, Lowpass `250–20000 Hz`, Phase Flip), and video shredder rack (Saturation, Contrast & Burn, Pixelate, FPS Drop, Bitrate Starve, Blur, Wide Stretch, Alien Hue, RGB Glitch, Cursed Invert).
 - **Audio & Video Guardrails**: Float-headroom explicit hard-clipper before DC-blocking 35 Hz HPF + speaker-safe limiter, freedom-preserving `Wide Stretch` (`>=64px` even crash floor), and seamless 3-stage chunked reverse for `>30s` media.
 - **Multi-Gen Buff Stacking**: Click *Stack More Buffs* to re-fry outputs (`_CRUSTY` → `_BUFFx2` → `_BUFFx3`) with collision-safe filenames.
 - **7 Languages**: `EN` (default), `中文`, `日本語`, `한국어`, `ES`, `RU`, `PT-BR` with live hot-switching.
@@ -118,8 +119,8 @@ Instead of rewarding users for blindly slamming every slider to 100%, `CRUSTY LA
 
 | Package | Size | Description |
 | :--- | :---: | :--- |
-| [**`CRUSTY_LAB_v2.3_Setup.exe`**](https://github.com/SelenWorks/crusty-lab/releases/download/v2.3.0/CRUSTY_LAB_v2.3_Setup.exe) | 243.1 MB | Recommended installer with FFmpeg & both offline ONNX models included |
-| [**`CRUSTY_LAB_v2.3_Win64_Portable.zip`**](https://github.com/SelenWorks/crusty-lab/releases/download/v2.3.0/CRUSTY_LAB_v2.3_Win64_Portable.zip) | 323.8 MB | Zero-install portable archive — unzip & run |
+| [**`CRUSTY_LAB_v2.4_Setup.exe`**](https://github.com/SelenWorks/crusty-lab/releases/latest) | 235.6 MB | Recommended installer with FFmpeg & offline `Kim_Vocal_2` ONNX model included |
+| [**`CRUSTY_LAB_v2.4_Win64_Portable.zip`**](https://github.com/SelenWorks/crusty-lab/releases/latest) | 316.2 MB | Zero-install portable archive — unzip & run |
 
 > **SmartScreen note**: Because this is an unsigned indie open-source release, Windows may show a SmartScreen warning. Click **More info → Run anyway**, or build from source below.
 
@@ -143,5 +144,5 @@ python main.py
 Released under the [MIT License](LICENSE). Third-party notices (including bundled FFmpeg and ONNX models) are listed in [`THIRD_PARTY_LICENSES.txt`](THIRD_PARTY_LICENSES.txt).
 
 <div align="center">
-  <sub>Built with craft and chaos by <a href="https://github.com/SelenWorks">SelenWorks</a> · CRUSTY LAB v2.3</sub>
+  <sub>Built with craft and chaos by <a href="https://github.com/SelenWorks">SelenWorks</a> · CRUSTY LAB v2.4</sub>
 </div>
