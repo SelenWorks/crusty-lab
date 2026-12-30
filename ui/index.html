@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>CRUSTY LAB v2.3</title>
+  <title>CRUSTY LAB v2.4</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -63,7 +63,7 @@
           <svg viewBox="0 0 20 20"><use href="#ico-gear"></use></svg>
         </button>
         <div class="brand-group">
-          <span class="brand-title" id="brandTitleText">CRUSTY LAB v2.3</span>
+          <span class="brand-title" id="brandTitleText">CRUSTY LAB v2.4</span>
           <span class="brand-ver" id="brandVerText"></span>
         </div>
       </div>
@@ -342,14 +342,14 @@
           <div class="pro-right-rack-col" id="proRightRackCol">
             <!-- Pro Audio Compartment -->
             <div class="pro-compartment" id="viewAudioLab">
-              <!-- v2.3 Pro-Lab Exclusive Hardware Vocal Target Strip -->
+              <!-- v2.4 Pro-Lab Exclusive Hardware Vocal / Background Target Strip -->
               <div class="vocal-target-panel" id="vocalTargetPanel">
                 <div class="vocal-target-top">
                   <span class="vocal-target-lbl" id="lblVocalTarget">TARGET:</span>
                   <div class="vocal-seg-group" id="vocalModeSeg" role="group" aria-label="Vocal Isolation Target">
                     <button type="button" class="vocal-seg-btn active" data-vmode="full" id="btnVocalFull">FULL MIX</button>
-                    <button type="button" class="vocal-seg-btn" data-vmode="speech" id="btnVocalSpeech">SPEECH</button>
-                    <button type="button" class="vocal-seg-btn" data-vmode="music" id="btnVocalMusic">MUSIC</button>
+                    <button type="button" class="vocal-seg-btn" data-vmode="vocals" id="btnVocalVocals">VOCALS</button>
+                    <button type="button" class="vocal-seg-btn" data-vmode="bg" id="btnVocalBg">BG</button>
                   </div>
                 </div>
                 <div class="vocal-target-sub collapsed" id="vocalTargetSubRow">
@@ -445,6 +445,21 @@
         </button>
 
         <button type="button" class="hw-action-btn normal-preview-btn" id="btnNormalPreview3s">▶ 3s</button>
+
+        <!-- v2.4 Pro-Lab Exclusive FUSE Delayed Detonation Module (Hidden in Normal Mode) -->
+        <div class="fuse-dock-module" id="fuseDockModule">
+          <span class="fuse-dock-lbl" id="lblFuseDock">FUSE</span>
+          <div class="fuse-pill-group" id="fusePillGroup" role="group" aria-label="Fuse Delay Presets">
+            <button type="button" class="fuse-pill-btn active" data-fuse="0" id="btnFuseOff">OFF</button>
+            <button type="button" class="fuse-pill-btn" data-fuse="2">2s</button>
+            <button type="button" class="fuse-pill-btn" data-fuse="3">3s</button>
+            <button type="button" class="fuse-pill-btn" data-fuse="5">5s</button>
+          </div>
+          <div class="fuse-input-wrap">
+            <input type="number" id="fuseSecInput" class="fuse-num-input" min="0" max="60" step="0.5" value="0" aria-label="Fuse delay seconds" />
+            <span class="fuse-unit-s">s</span>
+          </div>
+        </div>
 
         <div class="crimson-trigger-well" id="launchTriggerWell">
           <button type="button" class="crimson-btn" id="btnDetonate">
@@ -680,7 +695,7 @@
                 <input type="checkbox" id="cfgAlwaysOnTop" />
               </label>
               <div class="stats-readout" id="cfgStatsReadout">DESTROYED: 0 | MAX COMBO: x0</div>
-              <button type="button" class="mini-hw-btn full-w" id="btnOpenGithub">CRUSTY LAB v2.3 · GitHub</button>
+              <button type="button" class="mini-hw-btn full-w" id="btnOpenGithub">CRUSTY LAB v2.4 · GitHub</button>
               <p class="disclaimer-box" id="lblDisclaimer"></p>
             </div>
 

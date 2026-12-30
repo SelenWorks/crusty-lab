@@ -1,20 +1,21 @@
 # -*- coding: utf-8 -*-
 """
-CRUSTY LAB v2.3 — Standalone Offline Vocal Separator Backend
+CRUSTY LAB v2.4 — Standalone Offline Vocal & Background Separator Backend
 Pure ONNX Runtime (DirectML + CPU fallback) + NumPy + SciPy + bundled FFmpeg.
 Zero PyTorch / torchaudio dependency.
 
-Modes:
-- "speech": DeepFilterNet3 (48 kHz) with zero-phase speech-band FFT cross-correlation
-  lookahead/sub-sample latency compensation prior to `bg = original - aligned_vocals`.
-- "music" : Kim_Vocal_2.onnx (UVR-MDX-NET) chunked STFT -> ONNX -> iSTFT stereo
-  overlap-add pipeline with phase-aligned polyphase 48 kHz <-> 44.1 kHz resampling.
+Single unified model:
+- `Kim_Vocal_2.onnx` (UVR-MDX-NET) chunked STFT -> ONNX -> iSTFT stereo
+  overlap-add pipeline with phase-aligned polyphase 48 kHz <-> 44.1 kHz resampling
+  and `bg = original - vocals`.
+- `separate(..., mode=...)` accepts `"vocals"`, `"bg"`, and legacy aliases `"speech"` / `"music"`,
+  mapping all of them to a single unified stem cache key (`<file_hash>_kim_vocal_2`) so
+  switching between `VOCALS` and `BG` or changing `fuse_sec` hits 100% cache with zero re-inference.
 """
 
 from __future__ import annotations
 
 import hashlib
-import math
 import os
 import shutil
 import subprocess
@@ -33,12 +34,9 @@ CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
 TARGET_SR = 48000
 MDX_SR = 44100
 
-SPEECH_MODEL_CANDIDATES = (
-    "DeepFilterNet3.onnx",
-    "deepfilternet3.onnx",
-    "deepfilter.onnx",
-)
-MUSIC_MODEL_CANDIDATES = (
+UNIFIED_CACHE_MODEL_KEY = "kim_vocal_2"
+SUPPORTED_SEPARATION_MODES = ("vocals", "bg", "speech", "music")
+VOCAL_MODEL_CANDIDATES = (
     "Kim_Vocal_2.onnx",
     "kim_vocal_2.onnx",
 )
@@ -207,200 +205,14 @@ def cleanup_cache(
 
 
 # ==============================================================================
-# DeepFilterNet3 (48 kHz) Pure-NumPy/SciPy DSP Tables & Helpers
-# ==============================================================================
-
-def _make_dfn3_erb_tables(
-    sr: int = 48000,
-    fft_size: int = 960,
-    erb_bands: int = 32,
-    min_erb_freqs: int = 2,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Build canonical `libDF` disjoint forward `[481, 32]` and inverse `[32, 481]` ERB matrices."""
-    def freq_to_erb(freq: float) -> float:
-        return 9.265 * math.log1p(freq / (24.7 * 9.265))
-
-    def erb_to_freq(erb: float) -> float:
-        return 24.7 * 9.265 * (math.exp(erb / 9.265) - 1.0)
-
-    nyquist = sr / 2.0
-    bin_width = sr / float(fft_size)
-    erb_low = freq_to_erb(0.0)
-    erb_high = freq_to_erb(nyquist)
-    step = (erb_high - erb_low) / float(erb_bands)
-
-    widths: list[int] = []
-    prev_bin = 0
-    carried = 0
-    for band in range(1, erb_bands + 1):
-        freq = erb_to_freq(erb_low + band * step)
-        boundary_bin = int(round(freq / bin_width))
-        w = boundary_bin - prev_bin - carried
-        if w < min_erb_freqs:
-            carried = min_erb_freqs - w
-            w = min_erb_freqs
-        else:
-            carried = 0
-        widths.append(w)
-        prev_bin = boundary_bin
-
-    freq_bins = fft_size // 2 + 1
-    widths[-1] += 1
-    excess = sum(widths) - freq_bins
-    if excess > 0:
-        widths[-1] -= excess
-
-    forward = np.zeros((freq_bins, erb_bands), dtype=np.float32)
-    inverse = np.zeros((erb_bands, freq_bins), dtype=np.float32)
-    offset = 0
-    for b, w in enumerate(widths):
-        forward[offset : offset + w, b] = 1.0 / float(w)
-        inverse[b, offset : offset + w] = 1.0
-        offset += w
-    return forward, inverse
-
-
-def _make_vorbis_window(fft_size: int = 960) -> np.ndarray:
-    idx = np.arange(fft_size, dtype=np.float64)
-    inner = np.sin(np.pi * (idx + 0.5) / float(fft_size))
-    return np.sin(0.5 * np.pi * inner * inner).astype(np.float32)
-
-
-_DFN3_ERB_FB, _DFN3_INV_ERB_FB = _make_dfn3_erb_tables()
-_DFN3_VORBIS_WIN = _make_vorbis_window(960)
-
-
-# ==============================================================================
-# Phase / Lookahead Latency Alignment Helper (Cross-Correlation)
-# ==============================================================================
-
-def align_vocals_to_reference(
-    original: np.ndarray,
-    vocals: np.ndarray,
-    sr: int = TARGET_SR,
-    max_lag_ms: float = 100.0,
-) -> tuple[np.ndarray, float]:
-    """
-    Measure and compensate model lookahead / phase delay of `vocals` against `original`
-    via zero-phase speech-band (150-4500 Hz) FFT cross-correlation + parabolic sub-sample
-    refinement, preventing hollow comb-filtering when computing `bg = original - aligned_vocals`.
-
-    Returns `(aligned_vocals, detected_delay_samples)` where positive delay means
-    `vocals` arrived later than `original` and was shifted left to align.
-    """
-    n_samples = original.shape[0]
-    if n_samples < 256:
-        return vocals.copy(), 0.0
-
-    orig_mono = 0.5 * (original[:, 0] + original[:, 1]) if original.ndim == 2 else original
-    voc_mono = 0.5 * (vocals[:, 0] + vocals[:, 1]) if vocals.ndim == 2 else vocals
-
-    if float(np.max(np.abs(voc_mono))) < 1e-5 or float(np.max(np.abs(orig_mono))) < 1e-5:
-        return vocals.copy(), 0.0
-
-    # Focus on the most active <= 30s speech region for high-SNR lag estimation
-    win_len = min(n_samples, sr * 30)
-    if n_samples > win_len:
-        hop_est = sr
-        best_start = 0
-        best_energy = -1.0
-        for s in range(0, n_samples - win_len + 1, hop_est):
-            seg = voc_mono[s : s + win_len]
-            e = float(np.dot(seg, seg))
-            if e > best_energy:
-                best_energy = e
-                best_start = s
-        sl = slice(best_start, best_start + win_len)
-    else:
-        sl = slice(0, n_samples)
-
-    orig_seg = orig_mono[sl].astype(np.float64)
-    voc_seg = voc_mono[sl].astype(np.float64)
-
-    # Zero-phase bandpass filter (150..4500 Hz) isolates speech transients/formants from DC/sub-bass/hiss
-    if len(orig_seg) > 128:
-        sos = scipy.signal.butter(2, [150.0, 4500.0], btype="bandpass", fs=float(sr), output="sos")
-        orig_bp = scipy.signal.sosfiltfilt(sos, orig_seg)
-        voc_bp = scipy.signal.sosfiltfilt(sos, voc_seg)
-    else:
-        orig_bp = orig_seg
-        voc_bp = voc_seg
-
-    norm_prod = float(np.linalg.norm(orig_bp) * np.linalg.norm(voc_bp))
-    if norm_prod < 1e-9:
-        return vocals.copy(), 0.0
-
-    # corr[k] corresponds to lag = k - (L - 1), positive when `orig` leads and `voc` is early,
-    # negative when `voc` is delayed relative to `orig`.
-    L = len(orig_bp)
-    corr = scipy.signal.correlate(voc_bp, orig_bp, mode="full", method="fft")
-    max_lag = min(int(round(sr * max_lag_ms / 1000.0)), L - 2)
-    center = L - 1
-    lo = center - max_lag
-    hi = center + max_lag + 1
-    sub_corr = corr[lo:hi]
-
-    peak_rel = int(np.argmax(sub_corr))
-    peak_idx = lo + peak_rel
-    peak_corr_norm = float(corr[peak_idx]) / norm_prod
-
-    # Guard against unvoiced / pure-noise clips with negligible correlation
-    if peak_corr_norm < 0.03:
-        return vocals.copy(), 0.0
-
-    int_delay = peak_idx - center  # > 0 means vocals is delayed by `int_delay` samples
-
-    # 3-point parabolic sub-sample interpolation around peak
-    frac_delay = 0.0
-    if 0 < peak_idx < len(corr) - 1:
-        c_prev = float(corr[peak_idx - 1])
-        c_curr = float(corr[peak_idx])
-        c_next = float(corr[peak_idx + 1])
-        denom = 2.0 * (2.0 * c_curr - c_prev - c_next)
-        if abs(denom) > 1e-12:
-            delta = (c_next - c_prev) / denom
-            if -0.5 <= delta <= 0.5:
-                frac_delay = delta
-
-    total_delay = float(int_delay) + frac_delay
-
-    # 1. Integer sample shift
-    aligned = np.zeros_like(vocals, dtype=np.float32)
-    if int_delay > 0:
-        if int_delay < n_samples:
-            aligned[: n_samples - int_delay] = vocals[int_delay:]
-    elif int_delay < 0:
-        shift = -int_delay
-        if shift < n_samples:
-            aligned[shift:] = vocals[: n_samples - shift]
-    else:
-        aligned[:] = vocals
-
-    # 2. Sub-sample fractional delay compensation via linear-phase FFT ramp when noticeable
-    if abs(frac_delay) >= 0.015 and n_samples >= 64:
-        n_fft_align = int(2 ** math.ceil(math.log2(n_samples + 64)))
-        freqs = np.fft.rfftfreq(n_fft_align, d=1.0).astype(np.float64)
-        # Positive frac_delay means `aligned` is still delayed by +frac_delay samples -> advance by +frac_delay
-        phase_ramp = np.exp(1j * 2.0 * np.pi * freqs * frac_delay).astype(np.complex64)
-        if aligned.ndim == 2:
-            spec = np.fft.rfft(aligned, n=n_fft_align, axis=0)
-            aligned = np.fft.irfft(spec * phase_ramp[:, None], n=n_fft_align, axis=0)[:n_samples].astype(np.float32)
-        else:
-            spec = np.fft.rfft(aligned, n=n_fft_align)
-            aligned = np.fft.irfft(spec * phase_ramp, n=n_fft_align)[:n_samples].astype(np.float32)
-
-    return aligned, total_delay
-
-
-# ==============================================================================
-# Core VocalSeparator Class
+# Core VocalSeparator Class (Single Unified Kim_Vocal_2.onnx Engine)
 # ==============================================================================
 
 class VocalSeparator:
     """
-    Offline ONNX-based Vocal Separator supporting:
-    - `mode="speech"`: DeepFilterNet3 (48 kHz) speech isolation + cross-correlation phase alignment
-    - `mode="music"` : Kim_Vocal_2.onnx (UVR-MDX-NET) stereo vocal extraction
+    Offline ONNX-based Vocal & Background Separator powered solely by `Kim_Vocal_2.onnx` (UVR-MDX-NET).
+    Supports `mode` values `"vocals"`, `"bg"`, and legacy aliases `"speech"`, `"music"`,
+    all sharing a single file-hash stem cache (`<sha256_prefix>_kim_vocal_2`).
     """
 
     def __init__(
@@ -433,9 +245,8 @@ class VocalSeparator:
         """Lightweight stem cache janitor (`max_mb=500`, `max_age_hours=24`)."""
         return cleanup_cache(max_mb=max_mb, max_age_hours=max_age_hours, cache_dir=self.cache_dir)
 
-    def _resolve_model_file(self, mode: str) -> str:
-        candidates = SPEECH_MODEL_CANDIDATES if mode == "speech" else MUSIC_MODEL_CANDIDATES
-        for name in candidates:
+    def _resolve_model_file(self) -> str:
+        for name in VOCAL_MODEL_CANDIDATES:
             direct = os.path.join(self.models_dir, name)
             if os.path.isfile(direct):
                 return os.path.abspath(direct)
@@ -443,17 +254,17 @@ class VocalSeparator:
             if os.path.isfile(res):
                 return os.path.abspath(res)
         raise FileNotFoundError(
-            f"Missing ONNX model for mode='{mode}'. Checked {candidates} inside {self.models_dir}"
+            f"Missing ONNX model Kim_Vocal_2.onnx. Checked {VOCAL_MODEL_CANDIDATES} inside {self.models_dir}"
         )
 
-    def get_session(self, mode: str, force_cpu: bool = False) -> ort.InferenceSession:
+    def get_session(self, force_cpu: bool = False) -> ort.InferenceSession:
         """Load or retrieve cached `onnxruntime.InferenceSession` with DirectML -> CPU fallback."""
-        mode_key = f"{mode}:cpu" if force_cpu else mode
+        sess_key = f"{UNIFIED_CACHE_MODEL_KEY}:cpu" if force_cpu else UNIFIED_CACHE_MODEL_KEY
         with self._lock:
-            if mode_key in self._sessions:
-                return self._sessions[mode_key]
+            if sess_key in self._sessions:
+                return self._sessions[sess_key]
 
-            model_path = self._resolve_model_file(mode)
+            model_path = self._resolve_model_file()
             available = set(ort.get_available_providers())
             if force_cpu:
                 prov_list = ["CPUExecutionProvider"]
@@ -463,8 +274,8 @@ class VocalSeparator:
                     prov_list.append("CPUExecutionProvider")
 
             sess = self._create_ort_session_with_fallback(model_path, prov_list)
-            self._sessions[mode_key] = sess
-            self._active_providers[mode_key] = sess.get_providers()
+            self._sessions[sess_key] = sess
+            self._active_providers[sess_key] = sess.get_providers()
             return sess
 
     @staticmethod
@@ -476,7 +287,6 @@ class VocalSeparator:
         opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
         opts.log_severity_level = 3
         if "DmlExecutionProvider" in providers:
-            # Required by DirectML EP for dynamic frame axes & sequential memory reuse stability
             opts.enable_mem_pattern = False
             opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
 
@@ -496,31 +306,34 @@ class VocalSeparator:
 
     def _run_ort(
         self,
-        mode: str,
         feed: dict[str, np.ndarray],
         output_names: Optional[list[str]] = None,
     ) -> list[np.ndarray]:
         """Execute ONNX forward pass with automatic runtime fallback to CPU if DirectML fails."""
-        sess = self.get_session(mode, force_cpu=False)
+        sess = self.get_session(force_cpu=False)
         try:
             return sess.run(output_names, feed)
         except Exception:
             if "DmlExecutionProvider" in sess.get_providers():
-                cpu_sess = self.get_session(mode, force_cpu=True)
+                cpu_sess = self.get_session(force_cpu=True)
                 with self._lock:
-                    self._sessions[mode] = cpu_sess
-                    self._active_providers[mode] = cpu_sess.get_providers()
+                    self._sessions[UNIFIED_CACHE_MODEL_KEY] = cpu_sess
+                    self._active_providers[UNIFIED_CACHE_MODEL_KEY] = cpu_sess.get_providers()
                 return cpu_sess.run(output_names, feed)
             raise
 
     @staticmethod
-    def compute_cache_key(input_path: str, mode: str) -> str:
-        """Build `<sha256_prefix_of_file_size_mtime>_<mode>` stem cache directory name."""
+    def compute_cache_key(input_path: str, mode: str = UNIFIED_CACHE_MODEL_KEY) -> str:
+        """
+        Build unified `<sha256_prefix_of_file_size_mtime>_kim_vocal_2` stem cache directory name.
+        `mode` is intentionally unified so `"vocals"`, `"bg"`, `"speech"`, and `"music"` share 100% cache.
+        """
+        _ = mode
         abs_norm = os.path.normcase(os.path.abspath(input_path))
         st = os.stat(abs_norm)
         payload = f"{abs_norm}|{st.st_size}|{st.st_mtime_ns}".encode("utf-8")
         digest_prefix = hashlib.sha256(payload).hexdigest()[:16]
-        return f"{digest_prefix}_{mode}"
+        return f"{digest_prefix}_{UNIFIED_CACHE_MODEL_KEY}"
 
     @staticmethod
     def _emit_progress(progress_cb: Optional[Callable[[int], None]], pct: float) -> None:
@@ -629,191 +442,10 @@ class VocalSeparator:
         return np.ascontiguousarray(audio, dtype=np.float32)
 
     # --------------------------------------------------------------------------
-    # SPEECH Mode: DeepFilterNet3 (48 kHz)
+    # Kim_Vocal_2.onnx (UVR-MDX-NET) Stereo Vocal & Background Separation
     # --------------------------------------------------------------------------
 
-    def _dfn3_infer_mono_segment(self, mono_seg: np.ndarray) -> np.ndarray:
-        """Run exact `libDF`-compatible 48 kHz DeepFilterNet3 batch inference on a 1D mono segment."""
-        n = int(mono_seg.shape[0])
-        if n == 0:
-            return np.zeros(0, dtype=np.float32)
-
-        fft_size = 960
-        hop = 480
-        num_frames = (n + fft_size) // hop
-
-        padded = np.zeros((fft_size - hop) + n + fft_size, dtype=np.float32)
-        padded[fft_size - hop : fft_size - hop + n] = mono_seg
-
-        frames = np.lib.stride_tricks.sliding_window_view(padded, fft_size)[::hop][:num_frames]
-        spec = (
-            np.fft.rfft(frames * _DFN3_VORBIS_WIN, n=fft_size, axis=-1) * (1.0 / float(fft_size))
-        ).astype(np.complex64)
-
-        alpha = 0.99
-        b_coef = np.array([1.0 - alpha], dtype=np.float64)
-        a_coef = np.array([1.0, -alpha], dtype=np.float64)
-
-        power = (spec.real * spec.real + spec.imag * spec.imag) @ _DFN3_ERB_FB
-        x_db = (10.0 * np.log10(power + 1e-10)).astype(np.float64)
-        mean_init = np.linspace(-60.0, -90.0, 32, dtype=np.float64)
-        mean_state, _ = scipy.signal.lfilter(
-            b_coef,
-            a_coef,
-            x_db,
-            axis=0,
-            zi=(mean_init * alpha)[None, :],
-        )
-        feat_erb = (((x_db - mean_state) / 40.0).astype(np.float32))[None, None, :, :]
-
-        spec_df = spec[:, :96]
-        mag = np.abs(spec_df).astype(np.float64)
-        unit_init = np.linspace(0.001, 0.0001, 96, dtype=np.float64)
-        unit_state, _ = scipy.signal.lfilter(
-            b_coef,
-            a_coef,
-            mag,
-            axis=0,
-            zi=(unit_init * alpha)[None, :],
-        )
-        denom = np.sqrt(np.maximum(unit_state, 1e-12)).astype(np.float32)
-        feat_spec = np.stack([spec_df.real / denom, spec_df.imag / denom], axis=0)[None, :, :, :]
-
-        erb_mask, df_coefs = self._run_ort(
-            mode="speech",
-            feed={"feat_erb": feat_erb, "feat_spec": feat_spec},
-            output_names=["erb_mask", "df_coefs"],
-        )
-
-        gains = erb_mask[0, 0] @ _DFN3_INV_ERB_FB
-        enh_spec = spec * gains
-
-        w_complex = df_coefs[0, ..., 0] + 1j * df_coefs[0, ..., 1]  # [5, T, 96]
-        padded_low = np.pad(spec_df, ((2, 2), (0, 0)), mode="constant")
-        df_accum = np.zeros_like(spec_df, dtype=np.complex64)
-        for tap in range(5):
-            df_accum += padded_low[tap : tap + num_frames] * w_complex[tap]
-        enh_spec[:, :96] = df_accum
-
-        time_frames = (
-            np.fft.irfft(enh_spec, n=fft_size, axis=-1, norm="forward").astype(np.float32)
-            * _DFN3_VORBIS_WIN
-        )
-        raw_len = num_frames * hop + (fft_size - hop)
-        out = np.zeros(raw_len, dtype=np.float32)
-        out[: num_frames * hop] += time_frames[:, :hop].reshape(-1)
-        out[hop : (num_frames + 1) * hop] += time_frames[:, hop:].reshape(-1)
-
-        delay = fft_size - hop
-        return out[delay : delay + n].copy()
-
-    def _dfn3_process_channel(
-        self,
-        channel: np.ndarray,
-        progress_start: float,
-        progress_span: float,
-        progress_cb: Optional[Callable[[int], None]],
-        cancel_event: Optional[threading.Event],
-    ) -> np.ndarray:
-        """
-        Process a 48 kHz mono channel in bounded 30s chunks with 1.5s warmup context
-        and 20ms raised-cosine crossfades so memory stays flat even on hour-long files.
-        """
-        total = int(channel.shape[0])
-        chunk_samples = TARGET_SR * 30        # 30.0s valid stride
-        warmup_samples = int(TARGET_SR * 1.5) # 1.5s EMA + GRU warmup prefix
-        xfade_samples = int(TARGET_SR * 0.02) # 20ms smooth stitch crossfade
-
-        if total <= chunk_samples + warmup_samples:
-            self._check_cancel(cancel_event)
-            out = self._dfn3_infer_mono_segment(channel)
-            self._emit_progress(progress_cb, progress_start + progress_span)
-            return out
-
-        result = np.zeros(total, dtype=np.float32)
-        num_steps = math.ceil(total / float(chunk_samples))
-        fade_in = (0.5 - 0.5 * np.cos(np.pi * np.linspace(0.0, 1.0, xfade_samples, dtype=np.float32)))
-        fade_out = 1.0 - fade_in
-
-        pos = 0
-        step_idx = 0
-        while pos < total:
-            self._check_cancel(cancel_event)
-            seg_end = min(total, pos + chunk_samples)
-            ctx_start = max(0, pos - warmup_samples - (xfade_samples if pos > 0 else 0))
-            seg_in = channel[ctx_start:seg_end]
-            seg_out = self._dfn3_infer_mono_segment(seg_in)
-
-            if pos == 0:
-                result[0:seg_end] = seg_out[0:seg_end]
-            else:
-                xf_start = pos - xfade_samples
-                local_xf_start = xf_start - ctx_start
-                local_body_start = pos - ctx_start
-                result[xf_start:pos] = (
-                    result[xf_start:pos] * fade_out
-                    + seg_out[local_xf_start:local_body_start] * fade_in
-                )
-                result[pos:seg_end] = seg_out[local_body_start:]
-
-            pos = seg_end
-            step_idx += 1
-            self._emit_progress(
-                progress_cb,
-                progress_start + progress_span * min(1.0, step_idx / float(num_steps)),
-            )
-
-        return result
-
-    def _separate_speech(
-        self,
-        original: np.ndarray,
-        progress_cb: Optional[Callable[[int], None]],
-        cancel_event: Optional[threading.Event],
-    ) -> tuple[np.ndarray, np.ndarray]:
-        """Run DeepFilterNet3 on stereo 48 kHz waveform + cross-correlation phase alignment."""
-        is_dual_mono = float(np.max(np.abs(original[:, 0] - original[:, 1]))) < 1e-5
-        if is_dual_mono:
-            voc_mono = self._dfn3_process_channel(
-                original[:, 0],
-                progress_start=15.0,
-                progress_span=70.0,
-                progress_cb=progress_cb,
-                cancel_event=cancel_event,
-            )
-            raw_vocals = np.stack([voc_mono, voc_mono], axis=1)
-        else:
-            voc_l = self._dfn3_process_channel(
-                original[:, 0],
-                progress_start=15.0,
-                progress_span=35.0,
-                progress_cb=progress_cb,
-                cancel_event=cancel_event,
-            )
-            voc_r = self._dfn3_process_channel(
-                original[:, 1],
-                progress_start=50.0,
-                progress_span=35.0,
-                progress_cb=progress_cb,
-                cancel_event=cancel_event,
-            )
-            raw_vocals = np.stack([voc_l, voc_r], axis=1)
-
-        self._check_cancel(cancel_event)
-        aligned_vocals, _delay_samples = align_vocals_to_reference(
-            original=original,
-            vocals=raw_vocals,
-            sr=TARGET_SR,
-        )
-        bg = original - aligned_vocals
-        self._emit_progress(progress_cb, 92.0)
-        return aligned_vocals, bg
-
-    # --------------------------------------------------------------------------
-    # MUSIC Mode: Kim_Vocal_2.onnx (UVR-MDX-NET)
-    # --------------------------------------------------------------------------
-
-    def _separate_music(
+    def _separate_kim_vocal_2(
         self,
         original_48k: np.ndarray,
         progress_cb: Optional[Callable[[int], None]],
@@ -882,7 +514,7 @@ class VocalSeparator:
         if not starts:
             starts = [0]
 
-        sess = self.get_session("music", force_cpu=False)
+        sess = self.get_session(force_cpu=False)
         in_name = sess.get_inputs()[0].name
 
         total_chunks = len(starts)
@@ -906,7 +538,7 @@ class VocalSeparator:
             # UVR MDX-NET DC / sub-rumble bin suppression
             spek[:, :, :3, :] = 0.0
 
-            pred = self._run_ort(mode="music", feed={in_name: spek})[0][0]
+            pred = self._run_ort(feed={in_name: spek})[0][0]
 
             # iSTFT (pad frequency back to n_bins -> irfft -> COLA normalize)
             full_spec = np.zeros((2, n_bins, dim_t), dtype=np.complex64)
@@ -968,26 +600,30 @@ class VocalSeparator:
     def separate(
         self,
         input_path: str,
-        mode: str = "speech",
+        mode: str = "vocals",
         ffmpeg_path: Optional[str] = None,
         progress_cb: Optional[Callable[[int], None]] = None,
         cancel_event: Optional[threading.Event] = None,
     ) -> tuple[str, str]:
         """
         Separate `input_path` into 48 kHz stereo PCM16 `(vocals_wav_path, bg_wav_path)`
-        cached inside `user_data/stem_cache/<sha256_prefix_of_file_size_mtime>_<mode>/`.
+        cached inside `user_data/stem_cache/<sha256_prefix_of_file_size_mtime>_kim_vocal_2/`.
+        Accepts `"vocals"`, `"bg"`, and legacy aliases `"speech"`, `"music"`, all hitting the
+        exact same unified cache entry.
         """
         if not input_path or not os.path.isfile(input_path):
             raise FileNotFoundError(f"Input media file not found: {input_path}")
 
         mode_norm = (mode or "").strip().lower()
-        if mode_norm not in ("speech", "music"):
-            raise ValueError(f"Unsupported separation mode '{mode}'. Expected 'speech' or 'music'.")
+        if mode_norm not in SUPPORTED_SEPARATION_MODES:
+            raise ValueError(
+                f"Unsupported separation mode '{mode}'. Expected one of {SUPPORTED_SEPARATION_MODES}."
+            )
 
         self._check_cancel(cancel_event)
 
         os.makedirs(self.cache_dir, exist_ok=True)
-        cache_key = self.compute_cache_key(input_path, mode_norm)
+        cache_key = self.compute_cache_key(input_path)
         entry_dir = os.path.join(self.cache_dir, cache_key)
         vocals_path = os.path.join(entry_dir, "vocals.wav")
         bg_path = os.path.join(entry_dir, "bg.wav")
@@ -1011,7 +647,7 @@ class VocalSeparator:
             self._emit_progress(progress_cb, 100)
             return vocals_path, bg_path
 
-        # Serialize concurrent requests for the same (file, mode) so background pre-isolation
+        # Serialize concurrent requests for the same input file so background pre-isolation
         # and live preview/export share work instead of running duplicate ONNX passes.
         key_lock = self._get_key_lock(cache_key)
         while not key_lock.acquire(timeout=0.05):
@@ -1030,7 +666,7 @@ class VocalSeparator:
                 return vocals_path, bg_path
 
             # Validate model & ffmpeg upfront before allocating temp workspace
-            _ = self._resolve_model_file(mode_norm)
+            _ = self._resolve_model_file()
             ff_bin = resolve_ffmpeg_path(ffmpeg_path)
 
             self._emit_progress(progress_cb, 2)
@@ -1048,10 +684,7 @@ class VocalSeparator:
                 _safe_remove(raw_wav)
                 self._emit_progress(progress_cb, 12)
 
-                if mode_norm == "speech":
-                    vocals, bg = self._separate_speech(original, progress_cb, cancel_event)
-                else:
-                    vocals, bg = self._separate_music(original, progress_cb, cancel_event)
+                vocals, bg = self._separate_kim_vocal_2(original, progress_cb, cancel_event)
 
                 self._check_cancel(cancel_event)
 
@@ -1072,7 +705,6 @@ class VocalSeparator:
                 self._emit_progress(progress_cb, 100)
                 return vocals_path, bg_path
             except BaseException:
-                # Ensure partial entry dir is removed if not already populated
                 if os.path.isdir(entry_dir) and not (
                     os.path.isfile(vocals_path) and os.path.isfile(bg_path)
                 ):

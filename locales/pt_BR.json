@@ -6,9 +6,9 @@
   },
   "app": {
     "title": "CRUSTY LAB",
-    "version": "v2.3",
-    "title_audio_pro": "CRUSTY LAB v2.3 · LAB DE ÁUDIO",
-    "title_video_pro": "CRUSTY LAB v2.3 · LAB DE VÍDEO",
+    "version": "v2.4",
+    "title_audio_pro": "CRUSTY LAB v2.4 · LAB DE ÁUDIO",
+    "title_video_pro": "CRUSTY LAB v2.4 · LAB DE VÍDEO",
     "add_avatar": "+ ADD FOTO",
     "default_badge": "CHEFE ESTOURADOR",
     "drop_main": "Arraste vídeo / áudio aqui, ou clique para escolher",
@@ -97,15 +97,20 @@
     "skin_silver_tip": "Tema: Prata Retrô",
     "vocal_target_label": "ALVO:",
     "vocal_target_full": "MIX TOTAL",
-    "vocal_target_speech": "FALA",
-    "vocal_target_music": "CANTO",
-    "vocal_bg_mix_label": "FUNDO",
+    "vocal_target_vocals": "VOZES",
+    "vocal_target_bg": "FUNDO",
+    "vocal_bg_mix_label": "MIX FUNDO",
+    "vocal_mix_label": "MIX VOZ",
+    "fuse_label": "PAVIO",
+    "fuse_off": "OFF",
     "vocal_status_standby": "SEM CLIPE",
     "vocal_status_isolating_fmt": "ISOLANDO {pct}%",
-    "vocal_status_locked": "VOZ TRAVADA",
+    "vocal_status_locked": "FAIXA TRAVADA",
     "vocal_status_retry": "ERRO · REPETIR",
     "buff_vocal_iso_fmt": "{mode} · FUNDO {pct}%",
-    "render_stage_vocal_fmt": "Isolando faixa vocal ({pct}%)..."
+    "buff_bg_iso_fmt": "{mode} · VOZ {pct}%",
+    "buff_fuse_fmt": "FUSE {sec}s",
+    "render_stage_vocal_fmt": "Isolando voz e fundo ({pct}%)..."
   },
   "presets": {
     "earrape": "ESTOURA-TÍMPANO",
@@ -197,7 +202,9 @@
       "HAUNTED_CCTV": "CCTV ASSOMBRADA",
       "TEMPORAL_FRACTURE": "FRATURA TEMPORAL",
       "MULTI_GEN_BUFF": "PURIFICADO MULTIGEN",
-      "WALMART_MIC": "MIC DE R$10 DO CAMELÔ"
+      "WALMART_MIC": "MIC DE R$10 DO CAMELÔ",
+      "CURSED_BGM": "TRILHA AMALDIÇOADA",
+      "TIME_BOMB": "ARMADILHA SURPRESA"
     }
   },
   "done": {

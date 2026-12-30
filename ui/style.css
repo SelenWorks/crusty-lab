@@ -1852,14 +1852,14 @@ html[data-theme="silver"] .vocal-seg-btn:hover:not(.active) {
   box-shadow: inset 0 1px 0 var(--bevel-top);
 }
 
-.vocal-seg-btn.active[data-vmode="speech"],
-.vocal-seg-btn.active[data-vmode="music"] {
+.vocal-seg-btn.active[data-vmode="vocals"],
+.vocal-seg-btn.active[data-vmode="bg"] {
   border-color: var(--amber-glow);
   color: var(--amber-glow);
 }
 
-html[data-theme="silver"] .vocal-seg-btn.active[data-vmode="speech"],
-html[data-theme="silver"] .vocal-seg-btn.active[data-vmode="music"] {
+html[data-theme="silver"] .vocal-seg-btn.active[data-vmode="vocals"],
+html[data-theme="silver"] .vocal-seg-btn.active[data-vmode="bg"] {
   background: #FFFFFF;
   border-color: var(--accent-border);
   color: var(--accent);
@@ -2395,8 +2395,167 @@ html[data-theme="silver"] .vocal-stem-status {
 }
 
 .app-frame.expert-expanded .normal-preview-btn {
-  padding: 0 18px;
-  font-size: 12px;
+  padding: 0 14px;
+  font-size: 11.5px;
+}
+
+/* v2.4 Pro-Lab Exclusive FUSE Delayed Detonation Dock Module (Dual-Skin Obsidian & Silver) */
+.fuse-dock-module {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  height: 42px;
+  padding: 0 8px;
+  border-radius: 8px;
+  background: var(--surface-raised);
+  border: 1px solid var(--border-subtle);
+  box-shadow: inset 0 1px 0 var(--bevel-top);
+  flex-shrink: 0;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.app-frame.expert-expanded .fuse-dock-module {
+  display: inline-flex;
+}
+
+.fuse-dock-module.is-armed {
+  border-color: rgba(245, 158, 11, 0.62);
+  box-shadow: inset 0 1px 0 var(--bevel-top), 0 0 8px rgba(245, 158, 11, 0.14);
+}
+
+html[data-theme="silver"] .fuse-dock-module.is-armed {
+  border-color: var(--accent-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 0 0 1px rgba(234, 88, 12, 0.16);
+}
+
+.fuse-dock-lbl {
+  font-family: "Consolas", "Microsoft YaHei UI", monospace;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.45px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.fuse-dock-module.is-armed .fuse-dock-lbl {
+  color: var(--amber-glow);
+}
+
+html[data-theme="silver"] .fuse-dock-module.is-armed .fuse-dock-lbl {
+  color: var(--accent);
+}
+
+.fuse-pill-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 26px;
+  padding: 2px;
+  border-radius: 5px;
+  background: var(--surface-well);
+  border: 1px solid var(--border-subtle);
+}
+
+html[data-theme="silver"] .fuse-pill-group {
+  background: #D7DCE6;
+  border-color: #AEB6C4;
+}
+
+.fuse-pill-btn {
+  height: 100%;
+  min-width: 30px;
+  padding: 0 6px;
+  border-radius: 3.5px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: "Consolas", "Microsoft YaHei UI", sans-serif;
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.fuse-pill-btn:hover:not(.active) {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+html[data-theme="silver"] .fuse-pill-btn:hover:not(.active) {
+  background: rgba(255, 255, 255, 0.48);
+}
+
+.fuse-pill-btn.active {
+  background: var(--surface-raised);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.fuse-pill-btn.active:not([data-fuse="0"]) {
+  border-color: var(--amber-glow);
+  color: var(--amber-glow);
+}
+
+html[data-theme="silver"] .fuse-pill-btn.active {
+  background: #FFFFFF;
+  border-color: #8E98A8;
+  color: var(--text-primary);
+}
+
+html[data-theme="silver"] .fuse-pill-btn.active:not([data-fuse="0"]) {
+  background: #FFFFFF;
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.fuse-input-wrap {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 5px 0 3px;
+  border-radius: 5px;
+  background: var(--surface-well);
+  border: 1px solid var(--border-subtle);
+  gap: 2px;
+}
+
+html[data-theme="silver"] .fuse-input-wrap {
+  background: #FFFFFF;
+  border-color: #AEB6C4;
+}
+
+.fuse-input-wrap:focus-within {
+  border-color: var(--accent-border);
+}
+
+.fuse-num-input {
+  width: 38px;
+  height: 100%;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: "Consolas", monospace;
+  font-size: 11px;
+  font-weight: 800;
+  text-align: right;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+  -moz-appearance: textfield;
+}
+
+.fuse-num-input::-webkit-outer-spin-button,
+.fuse-num-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.fuse-unit-s {
+  font-family: "Consolas", monospace;
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--text-muted);
 }
 
 .crimson-trigger-well {

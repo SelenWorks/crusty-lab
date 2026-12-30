@@ -6,9 +6,9 @@
   },
   "app": {
     "title": "CRUSTY LAB",
-    "version": "v2.3",
-    "title_audio_pro": "CRUSTY LAB v2.3 · АУДИО ЛАБ",
-    "title_video_pro": "CRUSTY LAB v2.3 · ВИДЕО ЛАБ",
+    "version": "v2.4",
+    "title_audio_pro": "CRUSTY LAB v2.4 · АУДИО ЛАБ",
+    "title_video_pro": "CRUSTY LAB v2.4 · ВИДЕО ЛАБ",
     "add_avatar": "+ ФОТО ID",
     "default_badge": "ГЛАВНЫЙ ШАКАЛ",
     "drop_main": "Перетащите видео / аудио или нажмите для выбора",
@@ -97,15 +97,20 @@
     "skin_silver_tip": "Скин: Серебристый ретро",
     "vocal_target_label": "ЦЕЛЬ:",
     "vocal_target_full": "ВЕСЬ МИКС",
-    "vocal_target_speech": "РЕЧЬ",
-    "vocal_target_music": "ВОКАЛ",
-    "vocal_bg_mix_label": "ФОН",
+    "vocal_target_vocals": "ВОКАЛ",
+    "vocal_target_bg": "ФОН",
+    "vocal_bg_mix_label": "МИКС ФОНА",
+    "vocal_mix_label": "МИКС ВОКАЛА",
+    "fuse_label": "ЗАПАЛ",
+    "fuse_off": "ВЫКЛ",
     "vocal_status_standby": "ЖДЁМ ФАЙЛ",
     "vocal_status_isolating_fmt": "ИЗОЛЯЦИЯ {pct}%",
-    "vocal_status_locked": "ГОЛОС ГОТОВ",
+    "vocal_status_locked": "ДОРОЖКИ ГОТОВЫ",
     "vocal_status_retry": "СБОЙ · ПОВТОР",
     "buff_vocal_iso_fmt": "{mode} · ФОН {pct}%",
-    "render_stage_vocal_fmt": "Отделение голоса ({pct}%)..."
+    "buff_bg_iso_fmt": "{mode} · ВОКАЛ {pct}%",
+    "buff_fuse_fmt": "FUSE {sec}s",
+    "render_stage_vocal_fmt": "Отделение вокала и фона ({pct}%)..."
   },
   "presets": {
     "earrape": "РАЗРЫВ ПЕРЕПОНОК",
@@ -197,7 +202,9 @@
       "HAUNTED_CCTV": "ПРОКЛЯТАЯ КАМЕРА",
       "TEMPORAL_FRACTURE": "РАЗЛОМ ВРЕМЕНИ",
       "MULTI_GEN_BUFF": "МНОГОСЛОЙНЫЙ ШАКАЛ",
-      "WALMART_MIC": "МИКРОФОН ИЗ ФИКС-ПРАЙСА"
+      "WALMART_MIC": "МИКРОФОН ИЗ ФИКС-ПРАЙСА",
+      "CURSED_BGM": "ПРОКЛЯТЫЙ САУНДТРЕК",
+      "TIME_BOMB": "СПЯЩАЯ ЛОВУШКА"
     }
   },
   "done": {

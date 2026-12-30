@@ -6,9 +6,9 @@
   },
   "app": {
     "title": "CRUSTY LAB",
-    "version": "v2.3",
-    "title_audio_pro": "CRUSTY LAB v2.3 · LAB DE AUDIO",
-    "title_video_pro": "CRUSTY LAB v2.3 · LAB DE VIDEO",
+    "version": "v2.4",
+    "title_audio_pro": "CRUSTY LAB v2.4 · LAB DE AUDIO",
+    "title_video_pro": "CRUSTY LAB v2.4 · LAB DE VIDEO",
     "add_avatar": "+ AÑADIR ID",
     "default_badge": "JEFE REVENTADOR",
     "drop_main": "Arrastra video / audio aquí, o haz clic para elegir",
@@ -97,15 +97,20 @@
     "skin_silver_tip": "Skin: Plata Retro",
     "vocal_target_label": "OBJETIVO:",
     "vocal_target_full": "MEZCLA",
-    "vocal_target_speech": "VOZ",
-    "vocal_target_music": "CANTO",
-    "vocal_bg_mix_label": "FONDO",
+    "vocal_target_vocals": "VOCES",
+    "vocal_target_bg": "FONDO",
+    "vocal_bg_mix_label": "MIX FONDO",
+    "vocal_mix_label": "MIX VOZ",
+    "fuse_label": "MECHA",
+    "fuse_off": "OFF",
     "vocal_status_standby": "SIN CLIP",
     "vocal_status_isolating_fmt": "AISLANDO {pct}%",
-    "vocal_status_locked": "VOZ FIJADA",
+    "vocal_status_locked": "PISTA FIJADA",
     "vocal_status_retry": "ERR · REINTENTAR",
     "buff_vocal_iso_fmt": "{mode} · FONDO {pct}%",
-    "render_stage_vocal_fmt": "Aislando pista vocal ({pct}%)..."
+    "buff_bg_iso_fmt": "{mode} · VOZ {pct}%",
+    "buff_fuse_fmt": "FUSE {sec}s",
+    "render_stage_vocal_fmt": "Aislando voces y fondo ({pct}%)..."
   },
   "presets": {
     "earrape": "REVIENTA-TÍMPANOS",
@@ -197,7 +202,9 @@
       "HAUNTED_CCTV": "CCTV EMBRUJADO",
       "TEMPORAL_FRACTURE": "FRACTURA TEMPORAL",
       "MULTI_GEN_BUFF": "PURIFICADO MULTIGEN",
-      "WALMART_MIC": "MICRO DEL TODO A 1€"
+      "WALMART_MIC": "MICRO DEL TODO A 1€",
+      "CURSED_BGM": "BGM MALDITO",
+      "TIME_BOMB": "TRAMPA LATENTE"
     }
   },
   "done": {

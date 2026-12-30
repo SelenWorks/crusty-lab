@@ -1,5 +1,5 @@
 ================================================================================
-CRUSTY LAB // 包浆音效厂 v2.0 — THIRD-PARTY OPEN SOURCE NOTICES
+CRUSTY LAB // 包浆音效厂 v2.4 — THIRD-PARTY OPEN SOURCE NOTICES
 ================================================================================
 
 1. FFmpeg & FFprobe (Bundled Standalone Binaries in Windows Portable Releases)
@@ -34,7 +34,26 @@ CRUSTY LAB // 包浆音效厂 v2.0 — THIRD-PARTY OPEN SOURCE NOTICES
    License: MIT License
    Copyright (c) Marcel Hellkamp
 
-5. Pillow (PIL Fork — Build-time Icon Processing)
+5. ONNX Runtime (onnxruntime / onnxruntime-directml)
+--------------------------------------------------------------------------------
+   Website: https://onnxruntime.ai/
+   License: MIT License
+   Copyright (c) Microsoft Corporation
+
+6. NumPy & SciPy
+--------------------------------------------------------------------------------
+   Websites: https://numpy.org/ | https://scipy.org/
+   License: BSD 3-Clause License
+
+7. UVR-MDX-NET Vocal Separation Model (Kim_Vocal_2.onnx)
+--------------------------------------------------------------------------------
+   Upstream Project: Ultimate Vocal Remover (UVR) / MDX-Net Architecture
+   Websites: https://github.com/Anjok07/ultimatevocalremovergui
+             https://github.com/kuielab/mdx-net
+   Model Contributor: Kimberley Jensen (Kim_Vocal_2)
+   License: MIT License
+
+8. Pillow (PIL Fork — Build-time Icon Processing)
 --------------------------------------------------------------------------------
    Website: https://python-pillow.org/
    License: MIT-CMU License

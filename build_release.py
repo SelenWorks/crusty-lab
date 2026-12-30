@@ -1,6 +1,6 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """
-CRUSTY LAB v2.3
+CRUSTY LAB v2.4
 Portable --onedir --noupx PyInstaller Packaging, Inno Setup Compilation & Clean-Environment Verification
 """
 
@@ -23,11 +23,10 @@ DIST_ROOT = os.path.join(PROJECT_DIR, "dist")
 BUILD_ROOT = os.path.join(PROJECT_DIR, "build")
 APP_FOLDER_NAME = "CRUSTY LAB"
 EXE_NAME = f"{APP_FOLDER_NAME}.exe"
-ZIP_NAME = "CRUSTY_LAB_v2.3_Win64_Portable.zip"
-SETUP_EXE_NAME = "CRUSTY_LAB_v2.3_Setup.exe"
+ZIP_NAME = "CRUSTY_LAB_v2.4_Win64_Portable.zip"
+SETUP_EXE_NAME = "CRUSTY_LAB_v2.4_Setup.exe"
 ISS_SCRIPT = os.path.join(PROJECT_DIR, "crusty_setup.iss")
 REQUIRED_ONNX_MODELS = (
-    "DeepFilterNet3.onnx",
     "Kim_Vocal_2.onnx",
 )
 
@@ -108,8 +107,6 @@ def main() -> None:
         "locales;locales",
         "--add-data",
         "assets;assets",
-        "--add-data",
-        "models/DeepFilterNet3.onnx;models",
         "--add-data",
         "models/Kim_Vocal_2.onnx;models",
         "--collect-all",

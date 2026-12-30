@@ -55,6 +55,7 @@ from crusty_engine import (
     get_vocal_separator,
     init_temp_janitor,
     normalize_bg_mix,
+    normalize_fuse_sec,
     normalize_vocal_mode,
     probe_media,
     purge_all_preview_temp_files,
@@ -960,11 +961,11 @@ class CrustyV2Api:
         out = self.store.import_recipes_file(src)
         return {"ok": True, "added": out["added"], "recipes": out["recipes"]}
 
-    # ---- v2.3 Pro Lab Background Vocal Isolation API ----
-    def start_vocal_separation(self, input_path: Optional[str] = None, mode: str = "speech") -> dict[str, Any]:
-        """Start daemon worker isolating vocals/bg stems for `speech` or `music`, cancelling any prior in-flight job."""
+    # ---- v2.4 Pro Lab Background Vocal/BG Isolation API ----
+    def start_vocal_separation(self, input_path: Optional[str] = None, mode: str = "vocals") -> dict[str, Any]:
+        """Start daemon worker isolating vocals/bg stems for `vocals` or `bg`, sharing unified `kim_vocal_2` stem cache."""
         mode_norm = normalize_vocal_mode(mode)
-        if mode_norm not in ("speech", "music"):
+        if mode_norm not in ("vocals", "bg"):
             return self.cancel_vocal_separation()
 
         raw_target = input_path or (self._current_media.get("path") if self._current_media else "")
@@ -1003,21 +1004,31 @@ class CrustyV2Api:
                 }
                 return {"ok": False, **dict(self._vocal_state)}
 
+        # Unified `kim_vocal_2` stem cache check: switching VOCALS <-> BG hits 100% cache in 0ms
         with self._vocal_lock:
-            same_job = (
-                self._vocal_state.get("mode") == mode_norm
-                and os.path.normcase(str(self._vocal_state.get("input_path") or "")) == os.path.normcase(target_path)
+            same_file = (
+                os.path.normcase(str(self._vocal_state.get("input_path") or "")) == os.path.normcase(target_path)
             )
-            if same_job and self._vocal_state.get("status") == "running":
+            if same_file and self._vocal_state.get("status") == "running":
+                self._vocal_state["mode"] = mode_norm
                 return {"ok": True, **dict(self._vocal_state)}
-            if same_job and self._vocal_state.get("status") == "ready":
-                try:
-                    ck = self._vocal_separator.compute_cache_key(target_path, mode_norm)
-                    ed = os.path.join(self._vocal_separator.cache_dir, ck)
-                    if os.path.isfile(os.path.join(ed, "vocals.wav")) and os.path.isfile(os.path.join(ed, "bg.wav")):
-                        return {"ok": True, **dict(self._vocal_state)}
-                except Exception:
-                    pass
+
+            try:
+                ck = self._vocal_separator.compute_cache_key(target_path)
+                ed = os.path.join(self._vocal_separator.cache_dir, ck)
+                voc_f = os.path.join(ed, "vocals.wav")
+                bg_f = os.path.join(ed, "bg.wav")
+                if os.path.isfile(voc_f) and os.path.isfile(bg_f) and os.path.getsize(voc_f) > 44 and os.path.getsize(bg_f) > 44:
+                    self._vocal_state = {
+                        "status": "ready",
+                        "mode": mode_norm,
+                        "progress": 100,
+                        "error": "",
+                        "input_path": target_path,
+                    }
+                    return {"ok": True, **dict(self._vocal_state)}
+            except Exception:
+                pass
 
             if self._vocal_cancel_event is not None:
                 self._vocal_cancel_event.set()
@@ -1102,12 +1113,15 @@ class CrustyV2Api:
         cfg = dict(job_cfg or {})
         v_mode = normalize_vocal_mode(cfg.get("vocal_mode", "full"))
         b_mix = normalize_bg_mix(cfg.get("bg_mix", 1.0))
+        dur = float(self._current_media.get("duration") or 0.0) if self._current_media else 0.0
+        f_sec = normalize_fuse_sec(cfg.get("fuse_sec", 0.0), dur)
         res = render_audio_preview_3s(
             self._current_media,
             cfg,
             abort_check=lambda: not self.is_gen_current(gen),
             vocal_mode=v_mode,
             bg_mix=b_mix,
+            fuse_sec=f_sec,
         )
         if not self.is_gen_current(gen):
             if res.get("file_path"):
@@ -1145,6 +1159,8 @@ class CrustyV2Api:
         cfg = dict(job_cfg or {})
         v_mode = normalize_vocal_mode(cfg.get("vocal_mode", "full"))
         b_mix = normalize_bg_mix(cfg.get("bg_mix", 1.0))
+        dur = float(self._current_media.get("duration") or 0.0) if self._current_media else 0.0
+        f_sec = normalize_fuse_sec(cfg.get("fuse_sec", 0.0), dur)
         res = self._previewer.render_dynamic_3s(
             self._current_media,
             cfg,
@@ -1152,6 +1168,7 @@ class CrustyV2Api:
             abort_check=lambda: not self.is_gen_current(gen),
             vocal_mode=v_mode,
             bg_mix=b_mix,
+            fuse_sec=f_sec,
         )
         if not self.is_gen_current(gen):
             self._previewer.cancel_and_cleanup()
@@ -1215,6 +1232,7 @@ class CrustyV2Api:
 
         v_mode = normalize_vocal_mode(job_cfg.get("vocal_mode", "full"))
         b_mix = normalize_bg_mix(job_cfg.get("bg_mix", 1.0))
+        f_sec = normalize_fuse_sec(job_cfg.get("fuse_sec", 0.0), float(media.get("duration") or 0.0))
         with self._render_lock:
             res = self._renderer.execute(
                 media_info=media,
@@ -1224,6 +1242,7 @@ class CrustyV2Api:
                 on_stage=_on_stage,
                 vocal_mode=v_mode,
                 bg_mix=b_mix,
+                fuse_sec=f_sec,
             )
 
         if res.get("ok"):
@@ -1473,7 +1492,7 @@ def main() -> None:
     icon_path = get_resource_path(os.path.join("assets", "icon.ico"))
 
     win_kwargs: dict[str, Any] = {
-        "title": "CRUSTY LAB v2.3",
+        "title": "CRUSTY LAB v2.4",
         "url": ui_app,
         "js_api": api,
         "width": NORMAL_WIDTH,

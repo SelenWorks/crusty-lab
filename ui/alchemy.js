@@ -136,7 +136,9 @@
   function normalizeVocalMode(rawMode, uiMode) {
     if (uiMode === "normal") return "full";
     const m = String(rawMode || "full").trim().toLowerCase();
-    return (m === "speech" || m === "music") ? m : "full";
+    if (m === "vocals" || m === "speech" || m === "music") return "vocals";
+    if (m === "bg") return "bg";
+    return "full";
   }
 
   function normalizeBgMix(rawMix) {
@@ -144,6 +146,14 @@
     const n = Number(rawMix);
     if (Number.isNaN(n) || !Number.isFinite(n)) return 1.0;
     return clamp(n, 0.0, 1.0);
+  }
+
+  function normalizeFuseSec(rawFuse, uiMode) {
+    if (uiMode === "normal") return 0;
+    if (rawFuse === undefined || rawFuse === null || typeof rawFuse === "boolean") return 0;
+    const n = Number(rawFuse);
+    if (Number.isNaN(n) || !Number.isFinite(n) || n <= 0) return 0;
+    return Math.round(clamp(n, 0, 60) * 10) / 10;
   }
 
   function resolveEffectiveState(st) {
@@ -158,6 +168,10 @@
     const bgMix = vocalMode === "full"
       ? 1.0
       : normalizeBgMix(s.bgMix !== undefined ? s.bgMix : s.bg_mix);
+    const fuseSec = normalizeFuseSec(
+      s.fuseSec !== undefined ? s.fuseSec : s.fuse_sec,
+      s.uiMode
+    );
 
     const effAudio = defaultAudioMap();
     if (s.audioSource === "preset" && s.selectedPresetId && AUDIO_PRESET_EQUIV[s.selectedPresetId]) {
@@ -215,6 +229,7 @@
       buffCount,
       vocalMode,
       bgMix,
+      fuseSec,
       isBuiltInAudioPresetOnly: Boolean(s.audioSource === "preset" && s.selectedPresetId)
     };
   }
@@ -239,6 +254,7 @@
       buffCount,
       vocalMode,
       bgMix,
+      fuseSec,
       isBuiltInAudioPresetOnly
     } = resolveEffectiveState(inputState);
 
@@ -326,7 +342,10 @@
         reactions: [],
         synergyParams: [],
         conflictParams: [],
-        buffCount
+        buffCount,
+        vocalMode,
+        bgMix,
+        fuseSec
       };
     }
 
@@ -465,9 +484,9 @@
       reactions.push({ id: "MULTI_GEN_BUFF", mult: buffCount >= 3 ? 1.40 : 1.25 });
     }
 
-    // 7. WALMART_MIC (v2.3): Isolated Speech/Music vocals + clean BG (>=50%) + clean/minimal video + heavy vocal gain/crush
+    // 7. WALMART_MIC (v2.4): Isolated VOCALS + clean BG (>=50%) + clean/minimal video + heavy vocal gain/crush
     if (
-      (vocalMode === "speech" || vocalMode === "music") &&
+      vocalMode === "vocals" &&
       bgMix >= 0.5 &&
       videoChaos < 0.22 &&
       (gainPosPct >= 35 || crushPct >= 40 || (gainPosPct >= 22 && crushPct >= 20))
@@ -475,6 +494,31 @@
       reactions.push({ id: "WALMART_MIC", mult: 1.45 });
       if (gainPosPct >= 22) synergySet.add("gain");
       if (crushPct >= 20) synergySet.add("crush");
+    }
+
+    // 8. CURSED_BGM (v2.4): Inverted BG crust + clean VOCALS (>=50%) + heavy distortion / bass / pitch warp on BG
+    const bassPosPct = a.bass > 0 ? (a.bass / 40) * 100 : 0;
+    if (
+      vocalMode === "bg" &&
+      bgMix >= 0.5 &&
+      (
+        gainPosPct >= 35 ||
+        crushPct >= 38 ||
+        bassPosPct >= 40 ||
+        pitchAnyPct >= 24 ||
+        (gainPosPct >= 22 && (crushPct >= 20 || bassPosPct >= 25))
+      )
+    ) {
+      reactions.push({ id: "CURSED_BGM", mult: 1.45 });
+      if (gainPosPct >= 22) synergySet.add("gain");
+      if (crushPct >= 20) synergySet.add("crush");
+      if (bassPosPct >= 25) synergySet.add("bass");
+      if (pitchAnyPct >= 24) synergySet.add("pitch");
+    }
+
+    // 9. TIME_BOMB (v2.4): Delayed FUSE detonation (>= 1.5s) + meaningful audio/video blast intensity
+    if (fuseSec >= 1.5 && (chaos >= 18 || audioChaos >= 0.18 || videoChaos >= 0.18)) {
+      reactions.push({ id: "TIME_BOMB", mult: 1.35 });
     }
 
     let synergyMult = 1.0;
@@ -537,7 +581,8 @@
       conflictParams: Array.from(conflictSet),
       buffCount,
       vocalMode,
-      bgMix
+      bgMix,
+      fuseSec
     };
   }
 
@@ -595,8 +640,10 @@
   }
 
   function encodeCrusty3(inputState) {
-    const { audio: a, video: v, isPureAudio, vocalMode, bgMix } = resolveEffectiveState(inputState);
-    const hasVocalIso = vocalMode === "speech" || vocalMode === "music";
+    const { audio: a, video: v, isPureAudio, vocalMode, bgMix, fuseSec } = resolveEffectiveState(inputState);
+    const hasVocalIso = vocalMode === "vocals" || vocalMode === "bg";
+    const fuseSteps = fuseSec > 0 ? Math.max(1, Math.min(120, Math.round(clamp(fuseSec, 0, 60) * 2))) : 0;
+    const hasFuse = fuseSteps > 0;
     const audioDirty = isAnySchemaDirty(AUDIO_SCHEMA, a) || hasVocalIso;
     const videoDirty = !isPureAudio && isAnySchemaDirty(VIDEO_SCHEMA, v);
 
@@ -610,9 +657,10 @@
       typeChar = "V";
     }
 
+    const useV2 = hasVocalIso || hasFuse;
     const bits = [];
-    // Version 00 = standard v2.2 FULL MIX (bit-identical length!); 01 = v2.3 sparse vocal trailer present
-    pushBits(bits, hasVocalIso ? 1 : 0, 2);
+    // Version 00 = standard v2.2 FULL MIX & fuseSec=0 (bit-identical); 10 (ver=2) = v2.4 sparse vocal/bg + fuse trailer
+    pushBits(bits, useV2 ? 2 : 0, 2);
     pushBits(bits, typeBits, 2);
 
     const activeItems = [];
@@ -657,13 +705,21 @@
       }
     }
 
-    // Sparse optional v2.3 vocal_mode & bg_mix trailer — ONLY emitted when vocal_mode != "full"
-    if (hasVocalIso) {
-      bits.push(vocalMode === "music" ? 1 : 0);
-      const hasCustomBg = Math.abs(bgMix - 1.0) >= 0.01;
-      bits.push(hasCustomBg ? 1 : 0);
-      if (hasCustomBg) {
-        pushBits(bits, quantize6(bgMix, 0.0, 1.0), 6);
+    // Sparse v2.4 trailer (ver = 2): supports A / V / X
+    if (useV2) {
+      const emitVocal = (typeChar === "A" || typeChar === "X") && hasVocalIso;
+      bits.push(emitVocal ? 1 : 0);
+      if (emitVocal) {
+        bits.push(vocalMode === "bg" ? 1 : 0);
+        const hasCustomMix = Math.abs(bgMix - 1.0) >= 0.01;
+        bits.push(hasCustomMix ? 1 : 0);
+        if (hasCustomMix) {
+          pushBits(bits, quantize6(bgMix, 0.0, 1.0), 6);
+        }
+      }
+      bits.push(hasFuse ? 1 : 0);
+      if (hasFuse) {
+        pushBits(bits, fuseSteps, 7);
       }
     }
 
@@ -731,7 +787,7 @@
 
     const cur = { pos: 0 };
     const ver = readBits(bits, cur, 2);
-    if (ver !== 0 && ver !== 1) {
+    if (ver !== 0 && ver !== 1 && ver !== 2) {
       throw new Error(`Unsupported CRUSTY version bits: ${ver}`);
     }
 
@@ -786,15 +842,40 @@
 
     let vocalMode = "full";
     let bgMix = 1.0;
+    let fuseSec = 0;
     if (ver === 1) {
       if (typeChar === "V") {
         throw new Error("Invalid CRUSTY3 vocal trailer on V-only token");
       }
-      vocalMode = readBits(bits, cur, 1) === 1 ? "music" : "speech";
+      // Legacy v2.3 compatibility: map both old speech (0) and music (1) safely to "vocals"
+      readBits(bits, cur, 1);
+      vocalMode = "vocals";
       const hasCustomBg = readBits(bits, cur, 1) === 1;
       if (hasCustomBg) {
         const qBg = readBits(bits, cur, 6);
         bgMix = Math.round((clamp(qBg, 0, 63) / 63) * 100) / 100;
+      }
+    } else if (ver === 2) {
+      const hasVocal = readBits(bits, cur, 1) === 1;
+      if (hasVocal) {
+        if (typeChar === "V") {
+          throw new Error("Invalid CRUSTY3 vocal trailer on V-only token");
+        }
+        const isBg = readBits(bits, cur, 1) === 1;
+        vocalMode = isBg ? "bg" : "vocals";
+        const hasCustomMix = readBits(bits, cur, 1) === 1;
+        if (hasCustomMix) {
+          const qBg = readBits(bits, cur, 6);
+          bgMix = Math.round((clamp(qBg, 0, 63) / 63) * 100) / 100;
+        }
+      }
+      const hasFuse = readBits(bits, cur, 1) === 1;
+      if (hasFuse) {
+        const qFuse = readBits(bits, cur, 7);
+        if (qFuse > 120) {
+          throw new Error("Out-of-range CRUSTY3 fuse value");
+        }
+        fuseSec = Number((qFuse / 2).toFixed(1));
       }
     }
 
@@ -840,7 +921,9 @@
       vocalMode,
       vocal_mode: vocalMode,
       bgMix,
-      bg_mix: bgMix
+      bg_mix: bgMix,
+      fuseSec,
+      fuse_sec: fuseSec
     };
   }
 
@@ -877,12 +960,17 @@
   }
 
   function summarizeActiveParams(inputState, maxItems) {
-    const { audio: a, video: v, isPureAudio, vocalMode, bgMix } = resolveEffectiveState(inputState);
+    const { audio: a, video: v, isPureAudio, vocalMode, bgMix, fuseSec } = resolveEffectiveState(inputState);
     const limit = maxItems || 4;
     const tags = [];
 
-    if (vocalMode === "speech" || vocalMode === "music") {
-      const bgTag = bgMix < 0.99 ? ` (BG ${Math.round(bgMix * 100)}%)` : "";
+    if (fuseSec > 0) {
+      tags.push(`FUSE ${fuseSec.toFixed(1)}s`);
+    }
+
+    if (vocalMode === "vocals" || vocalMode === "bg") {
+      const mixKey = vocalMode === "bg" ? "VOCAL" : "BG";
+      const bgTag = bgMix < 0.99 ? ` (${mixKey} ${Math.round(bgMix * 100)}%)` : "";
       tags.push(`TARGET:${vocalMode.toUpperCase()}${bgTag}`);
     }
 
@@ -1387,7 +1475,7 @@
       ctx.fillStyle = "#D5B166";
       ctx.textAlign = "center";
       ctx.font = "700 24px Consolas, 'Segoe UI', monospace";
-      ctx.fillText("CRUSTY LAB v2.3  •  COLLECTIBLE EXPORT SYSTEM", W / 2, py + 154);
+      ctx.fillText("CRUSTY LAB v2.4  •  COLLECTIBLE EXPORT SYSTEM", W / 2, py + 154);
 
       ctx.strokeStyle = "rgba(218, 180, 104, 0.42)";
       ctx.lineWidth = 2;
@@ -1499,7 +1587,7 @@
       ctx.fillStyle = "#1A1C20";
       ctx.textAlign = "left";
       ctx.font = "800 22px Consolas, 'Segoe UI', monospace";
-      ctx.fillText("CRUSTY LAB v2.3 // COLLECTIBLE EXPORT // SPECIMEN TAG", px + 46, py + 188);
+      ctx.fillText("CRUSTY LAB v2.4 // COLLECTIBLE EXPORT // SPECIMEN TAG", px + 46, py + 188);
 
       // Bold Dark Charcoal Level Band
       ctx.fillStyle = "#1F2126";
@@ -1711,7 +1799,7 @@
     ctx.fillStyle = "#3A3D44";
     ctx.font = "700 22px Consolas, monospace";
     ctx.fillText(`PATCH TYPE: ${patchType}`, lx, dots3Y + 44);
-    ctx.fillText(`DEVICE: CL-V2.3  //  COMBO: x${alch.buffCount || 1}  //  ${dateStr}`, lx, dots3Y + 78);
+    ctx.fillText(`DEVICE: CL-V2.4  //  COMBO: x${alch.buffCount || 1}  //  ${dateStr}`, lx, dots3Y + 78);
 
     // Thermal Monochrome Pixel QR Matrix
     drawQrMatrix(ctx, qr, (W - 420) / 2, dots3Y + 116, 420, "#222428", null);
